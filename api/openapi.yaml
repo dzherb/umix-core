@@ -1,0 +1,85 @@
+openapi: "3.0.0"
+info:
+  version: 0.1.0
+  title: Umix Space API
+  description: "-"
+servers:
+  - url: http://localhost:8080/api
+
+x-error-responses:
+  server-error-response: &server-error-response
+    '500':
+      description: server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  timeout-error-response: &rate-limit-error-response
+    '504':
+      description: response timeout error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TimeoutError'
+
+paths:
+  /ping:
+    get:
+      tags:
+        - health
+      operationId: ping
+      responses:
+        '200':
+          description: ping response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ping'
+        <<: [*rate-limit-error-response, *server-error-response]
+
+components:
+  schemas:
+    Ping:
+      properties:
+        instance:
+          type: string
+          description: Name of the server instance
+        server_time:
+          type: integer
+          format: int64
+          description: Server time as a unix timestamp
+      required:
+        - instance
+        - server_time
+
+    Error:
+      required: [ error ]
+      properties:
+        error:
+          type: object
+          required: [ type, status_code ]
+          properties: &base-error-properties
+            type:
+              type: string
+              example: ERROR_TYPE
+              description: Identifier of the error type
+            status_code:
+              type: integer
+              format: int32
+              description: HTTP status code
+            message:
+              type: string
+              description: Error message
+              example: Error message
+
+    TimeoutError:
+      required: [ error ]
+      properties:
+        error:
+          type: object
+          required: [ type, status_code ]
+          properties:
+            <<: *base-error-properties
+            type:
+              type: string
+              enum: [ RESPONSE_TIMEOUT ]

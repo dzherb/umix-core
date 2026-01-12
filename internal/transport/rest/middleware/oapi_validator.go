@@ -1,0 +1,97 @@
+package middleware
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"github.com/getkin/kin-openapi/openapi3"
+	oapimiddleware "github.com/oapi-codegen/nethttp-middleware"
+
+	"umix/internal/logger"
+	"umix/internal/transport/rest/api"
+)
+
+// OAPIValidator creates a middleware that validates
+// requests against the provided openapi specification.
+func OAPIValidator(spec *openapi3.T) func(http.Handler) http.Handler {
+	return oapimiddleware.OapiRequestValidatorWithOptions(
+		spec,
+		&oapimiddleware.Options{
+			DoNotValidateServers: true, // disable host validation
+			ErrorHandlerWithOpts: validationErrorHandler,
+		},
+	)
+}
+
+func validationErrorHandler( //nolint:funlen
+	_ context.Context,
+	err error,
+	w http.ResponseWriter,
+	r *http.Request,
+	opts oapimiddleware.ErrorHandlerOpts,
+) {
+	switch opts.StatusCode {
+	case http.StatusBadRequest:
+		api.WriteError(
+			w, r,
+			api.NewError(
+				// we prefer 422 over 400 on validation failure
+				http.StatusUnprocessableEntity,
+				api.ValidationFailedErrorType,
+				err.Error(),
+			),
+		)
+
+	case http.StatusUnauthorized:
+		api.WriteError(
+			w, r,
+			api.NewError(
+				http.StatusUnauthorized,
+				api.SecurityRequirementsFailedErrorType,
+				err.Error(),
+			),
+		)
+	case http.StatusNotFound:
+		msg := err.Error()
+
+		if msg == "method not allowed" { // ugly...
+			api.WriteError(
+				w, r,
+				api.NewError(
+					http.StatusMethodNotAllowed,
+					api.MethodNotAllowedErrorType,
+					fmt.Sprintf(
+						"Method %s is not allowed for resource %s",
+						r.Method,
+						r.URL.Path,
+					),
+				),
+			)
+
+			return
+		}
+
+		api.WriteError(
+			w, r,
+			api.NewError(
+				http.StatusNotFound,
+				api.ResourceDoesNotExistErrorType,
+				fmt.Sprintf(
+					"API resource %s does not exist",
+					r.RequestURI,
+				),
+			),
+		)
+	default:
+		logger.FromContext(r.Context(), logger.Noop).
+			Error(
+				"unexpected status code from oapi validator",
+				slog.Int("status_code", opts.StatusCode),
+				slog.String("error", err.Error()),
+			)
+
+		api.WriteError(w, r, api.DefaultInternalError)
+	}
+}
