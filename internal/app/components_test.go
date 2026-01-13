@@ -18,7 +18,7 @@ import (
 )
 
 type DBComponentTestSuite struct {
-	testkit.TempPostgresContainerTestSuite
+	testkit.PostgresContainerTestSuite
 }
 
 const successfulQuery = "SELECT 1"

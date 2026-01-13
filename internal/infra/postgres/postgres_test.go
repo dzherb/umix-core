@@ -13,7 +13,7 @@ import (
 )
 
 type PostgresTestSuite struct {
-	testkit.TempPostgresContainerTestSuite
+	testkit.PostgresContainerTestSuite
 }
 
 type mockQueryTracer struct {

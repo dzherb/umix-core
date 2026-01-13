@@ -2,88 +2,103 @@ package testkit
 
 import (
 	"context"
-	"fmt"
-	"time"
+	"database/sql"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/ory/dockertest/v3"
-	"github.com/ory/dockertest/v3/docker"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/suite"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"umix/internal/infra/postgres/migrations"
 )
 
 const PGVersion = "18.1"
 
-type TempPostgresContainerTestSuite struct {
+type PostgresContainerTestSuite struct {
 	suite.Suite
 
-	pgContainer *dockertest.Resource
+	pgContainer *postgres.PostgresContainer
 
 	PostgresDSN string
 }
 
-var _ suite.SetupAllSuite = new(TempPostgresContainerTestSuite)
-var _ suite.TearDownAllSuite = new(TempPostgresContainerTestSuite)
+var _ suite.SetupAllSuite = new(PostgresContainerTestSuite)
+var _ suite.TearDownAllSuite = new(PostgresContainerTestSuite)
 
-func (suite *TempPostgresContainerTestSuite) SetupSuite() {
-	dockerPool, err := dockertest.NewPool("")
-	if err != nil {
-		panic(fmt.Errorf("failed to construct docker pool: %w", err))
-	}
-
-	err = dockerPool.Client.Ping()
-	if err != nil {
-		panic(fmt.Errorf("failed to connect to Docker: %w", err))
-	}
-
-	container, err := dockerPool.RunWithOptions(
-		&dockertest.RunOptions{
-			Repository: "postgres",
-			Tag:        PGVersion,
-			Env: []string{
-				"POSTGRES_DB=go_test",
-				"POSTGRES_PASSWORD=password",
-				"listen_addresses='*'",
-			},
-		}, func(config *docker.HostConfig) {
-			config.AutoRemove = true
-			config.RestartPolicy = docker.RestartPolicy{Name: "no"}
-		})
-	if err != nil {
-		panic(fmt.Errorf("failed to start postgres container: %w", err))
-	}
-
-	postgresDSN := fmt.Sprintf(
-		"postgres://postgres:password@%s/go_test?sslmode=disable",
-		container.GetHostPort("5432/tcp"),
+func (suite *PostgresContainerTestSuite) SetupSuite() {
+	pgContainer, err := postgres.Run(
+		context.Background(),
+		"postgres:"+PGVersion,
+		postgres.WithDatabase("go_test"),
+		postgres.WithUsername("test_user"),
+		postgres.WithPassword("password"),
+		postgres.BasicWaitStrategies(),
 	)
-
-	suite.T().Log("connecting to postgres on " + postgresDSN)
-
-	var conn *pgx.Conn
-
-	const waitTime = 10 * time.Second
-
-	dockerPool.MaxWait = waitTime
-
-	err = dockerPool.Retry(func() error {
-		conn, err = pgx.Connect(context.Background(), postgresDSN)
-		if err != nil {
-			return err
-		}
-
-		return conn.Ping(context.Background())
-	})
 	if err != nil {
-		panic(fmt.Errorf("failed to connect to postgres: %w", err))
+		panic("failed to start postgres container: " + err.Error())
 	}
 
-	suite.pgContainer = container
-	suite.PostgresDSN = postgresDSN
+	dsn, err := pgContainer.ConnectionString(context.Background())
+	if err != nil {
+		panic("failed to build postgres connection string: " + err.Error())
+	}
+
+	suite.pgContainer = pgContainer
+	suite.PostgresDSN = dsn
 }
 
-func (suite *TempPostgresContainerTestSuite) TearDownSuite() {
-	err := suite.pgContainer.Close()
+func (suite *PostgresContainerTestSuite) TearDownSuite() {
+	err := suite.pgContainer.Terminate(context.Background())
 	if err != nil {
-		panic(fmt.Errorf("failed to purge postgres container: %w", err))
+		panic("failed to terminate container: " + err.Error())
+	}
+}
+
+type MigratedPostgresContainerTestSuite struct {
+	PostgresContainerTestSuite
+}
+
+var _ suite.TearDownTestSuite = new(MigratedPostgresContainerTestSuite)
+
+const migratedSnapshotName = "migrated_db"
+
+func (suite *MigratedPostgresContainerTestSuite) SetupSuite() {
+	suite.PostgresContainerTestSuite.SetupSuite()
+
+	_ = goose.SetDialect("postgres")
+
+	goose.SetBaseFS(migrations.FS)
+
+	db, err := sql.Open("pgx", suite.PostgresDSN)
+	if err != nil {
+		panic("failed to connect to postgres: " + err.Error())
+	}
+
+	err = goose.Up(db, ".")
+	if err != nil {
+		panic("failed to migrate: " + err.Error())
+	}
+
+	err = db.Close()
+	if err != nil {
+		panic("failed to close postgres connection: " + err.Error())
+	}
+
+	err = suite.pgContainer.Snapshot(
+		context.Background(),
+		postgres.WithSnapshotName(migratedSnapshotName),
+	)
+	if err != nil {
+		panic("failed to snapshot postgres database: " + err.Error())
+	}
+}
+
+func (suite *MigratedPostgresContainerTestSuite) TearDownTest() {
+	err := suite.pgContainer.Restore(
+		context.Background(),
+		postgres.WithSnapshotName(migratedSnapshotName),
+	)
+	if err != nil {
+		panic("failed to restore database: " + err.Error())
 	}
 }
