@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/suite"
 
@@ -35,7 +36,7 @@ func (suite *SchemaTestSuite) TestUpdatedAtTrigger() {
 	)
 
 	type userRow struct {
-		id        []byte
+		id        uuid.UUID
 		createdAt time.Time
 		updatedAt time.Time
 	}
