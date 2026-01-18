@@ -10,6 +10,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"umix/internal/infra/postgres/migrations"
+	"umix/internal/logger"
 )
 
 const PGVersion = "18.1"
@@ -68,6 +69,7 @@ func (suite *MigratedPostgresContainerTestSuite) SetupSuite() {
 	_ = goose.SetDialect("postgres")
 
 	goose.SetBaseFS(migrations.FS)
+	goose.SetLogger(logger.SlogToStdLog(logger.Noop, 0))
 
 	db, err := sql.Open("pgx", suite.PostgresDSN)
 	if err != nil {
