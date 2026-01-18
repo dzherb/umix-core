@@ -56,9 +56,13 @@ func Timeout( //nolint:gocognit
 					return
 				}
 
-				api.WriteError(
+				api.WriteErrorResponse(
 					w, r,
-					api.NewTimeoutError("Response took too long, canceled"),
+					api.NewErrorResponse(
+						http.StatusTooManyRequests,
+						api.TimeoutErrorType,
+						"Response took too long, canceled",
+					),
 				)
 			}
 		})

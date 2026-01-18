@@ -54,9 +54,17 @@ func RootHandler(
 		apiImpl,
 		api.StdHTTPServerOptions{
 			BaseRouter: http.NewServeMux(),
-			// error handler probably won't be called,
+			// this func probably won't be called,
 			// OAPIValidator should handle all validation errors
-			ErrorHandlerFunc: api.WriteError,
+			ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+				log.Warn(
+					"unexpected use of ErrorHandlerFunc",
+					slog.String("error", err.Error()),
+					slog.String("url", r.URL.String()),
+				)
+
+				api.WriteErrorResponse(w, r, api.DefaultInternalError)
+			},
 		},
 	)
 

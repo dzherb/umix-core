@@ -1,9 +1,12 @@
 package handler
 
-import "umix/internal/transport/rest/api"
+import (
+	"umix/internal/transport/rest/api"
+)
 
 type ServerInterfaceImpl struct {
 	*PingHandler
+	*ReleasePagesHandler
 }
 
 var _ api.ServerInterface = new(ServerInterfaceImpl)

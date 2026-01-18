@@ -14,14 +14,23 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/google/uuid"
+	"github.com/oapi-codegen/runtime"
 )
+
+// CreateReleasePageRequest defines model for CreateReleasePageRequest.
+type CreateReleasePageRequest = ReleasePageCommon
+
+// EntityNotFoundError defines model for EntityNotFoundError.
+type EntityNotFoundError = Error
 
 // Error defines model for Error.
 type Error struct {
 	ErrorBody struct {
-		// Type Identifier for the error type
+		// Type Identifier of the error type
 		Type string `json:"type"`
 
 		// StatusCode HTTP status code
@@ -37,25 +46,57 @@ type Ping struct {
 	// Instance Name of the server instance
 	Instance string `json:"instance"`
 
-	// ServerTime Server time as unix timestamp
+	// ServerTime Server time as a unix timestamp
 	ServerTime int64 `json:"server_time"`
 }
 
-// TimeoutError defines model for TimeoutError.
-type TimeoutError struct {
-	ErrorBody struct {
-		Type string `json:"type"`
-
-		// StatusCode HTTP status code
-		StatusCode int32 `json:"status_code"`
-
-		// Message Error message
-		Message string `json:"message,omitempty"`
-	} `json:"error"`
+// ReleasePage defines model for ReleasePage.
+type ReleasePage struct {
+	Artist       string    `json:"artist"`
+	CoverMediaId UUID      `json:"cover_media_id"`
+	CreatedAt    time.Time `json:"created_at"`
+	Id           UUID      `json:"id"`
+	Links        []string  `json:"links"`
+	Slug         string    `json:"slug"`
+	Title        string    `json:"title"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
+
+// ReleasePageCommon defines model for ReleasePageCommon.
+type ReleasePageCommon struct {
+	Artist       string   `json:"artist,omitempty"`
+	CoverMediaId UUID     `json:"cover_media_id"`
+	Links        []string `json:"links"`
+	Slug         string   `json:"slug"`
+	Title        string   `json:"title"`
+}
+
+// TimeoutError defines model for TimeoutError.
+type TimeoutError = Error
+
+// UUID defines model for UUID.
+type UUID = uuid.UUID
+
+// ValidationError defines model for ValidationError.
+type ValidationError = Error
+
+// CreateReleasePageJSONRequestBody defines body for CreateReleasePage for application/json ContentType.
+type CreateReleasePageJSONRequestBody = CreateReleasePageRequest
+
+// UpdateReleasePageJSONRequestBody defines body for UpdateReleasePage for application/json ContentType.
+type UpdateReleasePageJSONRequestBody = CreateReleasePageRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+
+	// (POST /pages/releases)
+	CreateReleasePage(w http.ResponseWriter, r *http.Request)
+
+	// (GET /pages/releases/{id})
+	GetReleasePage(w http.ResponseWriter, r *http.Request, id UUID)
+
+	// (PATCH /pages/releases/{id})
+	UpdateReleasePage(w http.ResponseWriter, r *http.Request, id UUID)
 
 	// (GET /ping)
 	Ping(w http.ResponseWriter, r *http.Request)
@@ -69,6 +110,70 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// CreateReleasePage operation middleware
+func (siw *ServerInterfaceWrapper) CreateReleasePage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateReleasePage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetReleasePage operation middleware
+func (siw *ServerInterfaceWrapper) GetReleasePage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReleasePage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateReleasePage operation middleware
+func (siw *ServerInterfaceWrapper) UpdateReleasePage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateReleasePage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // Ping operation middleware
 func (siw *ServerInterfaceWrapper) Ping(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +309,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc("POST "+options.BaseURL+"/pages/releases", wrapper.CreateReleasePage)
+	m.HandleFunc("GET "+options.BaseURL+"/pages/releases/{id}", wrapper.GetReleasePage)
+	m.HandleFunc("PATCH "+options.BaseURL+"/pages/releases/{id}", wrapper.UpdateReleasePage)
 	m.HandleFunc("GET "+options.BaseURL+"/ping", wrapper.Ping)
 
 	return m
@@ -212,17 +320,27 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"H4sIAAAAAAAC/+xUTW/bMAz9KwK3oxO7HxsK3zYgwHJYG6TeYRiKQLWZWJ0taRJdtCj83wdKcZsPb6cC",
-	"62EnyyT1Hp/4pCcoTWuNRk0e8ifwZY2tDMuZc8bxwjpj0ZHCEMbxcIveyw3yskJfOmVJGQ15hBFDOgF8",
-	"kK1tcCRDj5bDnpzSG0jgYbIxEw5O/E9lJyYgymZijdKEDnJyHXKZcRX/nvUJeJLU+VVpqpFWvhTFQsQK",
-	"ESoSWBvXSoIclKaz05cmmGGDDnbgT/she4g7r1CTWit0Ym2coBpFOCURyvckL5dXy1XxfTH7m9794Jb+",
-	"pO8TcPirUw4ryH/AFnxX8c0zqLm9w5IGUC3b5wP/bKpHOMSKQ73pE1gw7dF0lfYkdTmi/VK2KMw6iPbo",
-	"7tGJ5+JDiTyfULIi1Y5gXcf9nBTSi06rh/DjSbb2YFgfz4+Hdahqp5FdXpZZqBZNR/89/mePo+5aPsXl",
-	"7HpxdXk9WxXzr7Orb8WOy96SdTmu9NocH4kiedugkFaxdkVhMPMiBD8t5pDAPTofa7PpyTRjoxqLmnfk",
-	"cDbNphkkYCXVwQap3d6RDRJ/2CKSueYV5PECcYveGu2jcU6zjD+l0YQ67JHWNqoMu9I7z9TD28ur9w7X",
-	"kMO79OVxTrcvcxrwg9p9ldyUGFhZwYdXJI33ZIR1e+XjEALp+auR7t3REe5BbHgjTEdDF+xhufFsjhpl",
-	"Q/XWHbFXjj9B5xrIoSayeZo2ppRNbTzlF9lFlvLY+xv2XwCc7I0yghxkOPEPjpuFRumj/byBSfT97wAA",
-	"AP//QLB7L2EIAAA=",
+	"H4sIAAAAAAAC/+xYYW/bNhP+K8K9/fZKkeJ2RadvWetuBlLbcOxiReAZjHSW2UokS1KZs0D/fSAp25Ks",
+	"Zt2aNQGWbxZ5unvu7uFzlG8h4YXgDJlWEN+CSjZYEPvztUSicYY5EoVTkuEMP5eotNkTkguUmqK1JFJT",
+	"t57impS5hhjAB9ySQuQIMQiuUQq8VhuK4ENBtufIMr2B+DSKfNA3wlgpLSnLwIdtkPHALAbqExUBF5py",
+	"RvJAcMo0Soi1LLHyIeHXKFcFppSsaGriP5O4hhj+Fx6yCuuUwsVi9AYqH3LKPlnYVGNhf6y5LIgBXUoK",
+	"XTiVxTtytqcHtERKcmN2VV5mxssh3fpXYHda6Q4iHwrKdo8vfRBEa5QMYvjtkgR/RMGPwfL/z/pQaKqN",
+	"92ag37lMe+rZiHB65KjyQeLnkkpMIb6EGqNzflTSXbWWlQ9Dpqm+GXP9lpcsHUrJpW1+nk/WEF/eXXxn",
+	"Xvld6uDOTXvZYb4FZGVhUA7H89H8w2o8ma/eThbjN7CsKpNJnRu/+oiJtu7bKw0uQQw1CJtMf9wvwClQ",
+	"KZKhY7hKJLWM3Hn0dttNynd3/hHHjRmXqXl8bpimiS7VKuFpD5Rf5vOp5yw8a+EfeE2Zfj44gDARMpTQ",
+	"cD/YF7Prd5Qi03RNUXp87ekNerZInrVuZfzr2bvp+XA1nM0ms9X8w3R4V9rtxRrFaZeddZBm4ku/v8eM",
+	"FPu6/8TTmyOmu96a5k9N2KMmU6Y0YUlPCcakwF3yCuU1Sm9v3HNQnclK06LH14V732x6RHnEKxnd2kel",
+	"SSE6XXv54rhr3bwaUJqRTaIN8W4f1XbmiVX6dEV0Sw1TojGwvnqS/Hq9LUX6N713EzQ61MDYcunvps+y",
+	"Tw3uwtcozmteFJw5ZThefpp3/8l5N6cF8lJ/30E3G15MJ+OL4Wo+ejecLObfPOgsC1o9L22edwmzMTmx",
+	"Lza5SQvBpbv9EVNqyKjelFcnCS/CjPMsx9D6NnDfk5ymxND4+5bv/dn56M3ZfDQZr96ejc6H33pRMK9S",
+	"tubHOh7sSRTDoqBb70KQBL2z6Qh8uEapnFl0cnoSGTZzgYwICjE8P4lOIrAnYWOTCAXJUIXSCY9dEtzp",
+	"i8nVlnGUQnx8IwfHbVTaTjwj5ZxpZPZdIkROE/t2+FE5HXNl/ivl+OLN39VSohKc1UgHUXRvcZuZ2Ujt",
+	"ktcF8ky5vB0IU9sX94ihbv1x9CuSenWx3Q3IRh4M7i1y98z0YLjemxwg/PA9kq9vPY2gL+4taEtne9vu",
+	"Om0vSbzcV9+capIpc+ybzDDiXfndQxXe0rQySDLsOVg/o26fKkEkKVCjVFaxqMFhVc+H+p5pRfQwWNxt",
+	"/esSdoO5Wj7Kk3R/fe37XuzBgtbMY1x7a2P4xOy7mG3HRrI5nkfuSuw17cHv0HxhbR6I6U9j6gHH1GM6",
+	"1k8z8/HOzPqPkd4hOXUfCv/asZq6z7WjXAyo1jl66t4lbJDkegPuC8VhdQJeyhxi2Ggt4jDMeULyDVc6",
+	"fhW9ikLz/WHEeBtYh0GrlVckDWrh6Gyb3YfSrsoHxnVgJaQX1qMRtn0femA+AGPtHyiWPb14HgWZD9Lc",
+	"19qHHhNVVf0ZAAD//3LbhKgeGwAA",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

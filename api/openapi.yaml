@@ -1,41 +1,123 @@
 openapi: "3.0.0"
 info:
-  version: 0.1.0
+  version: 0.0.1
   title: Umix Space API
-  description: "-"
+  description: "API reference"
 servers:
   - url: http://localhost:8080/api
 
 x-error-responses:
+  bad-request-error-response: &bad-request-error-response
+    "400":
+      description: bad request error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  not-found-error-response: &not-found-error-response
+    "404":
+      description: entity not found error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/EntityNotFoundError"
+  validation-error-response: &validation-error-response
+    "422":
+      description: validation error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ValidationError"
   server-error-response: &server-error-response
-    '500':
+    "500":
       description: server error
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
-  timeout-error-response: &rate-limit-error-response
-    '504':
+            $ref: "#/components/schemas/Error"
+  timeout-error-response: &timeout-error-response
+    "504":
       description: response timeout error
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/TimeoutError'
+            $ref: "#/components/schemas/TimeoutError"
 
 paths:
-  /ping:
+  "/ping":
     get:
       tags:
         - health
       operationId: ping
       responses:
-        '200':
+        "200":
           description: ping response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Ping'
-        <<: [*rate-limit-error-response, *server-error-response]
+                $ref: "#/components/schemas/Ping"
+        <<: [ *timeout-error-response, *server-error-response ]
+  "/pages/releases":
+    post:
+      tags:
+        - "release pages"
+      operationId: create_release_page
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReleasePageRequest"
+      responses:
+        "200":
+          description: release page response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleasePage"
+        <<: [ *bad-request-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
+  "/pages/releases/{id}":
+    get:
+      tags:
+        - "release pages"
+      operationId: get_release_page
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      responses:
+        "200":
+          description: release page response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleasePage"
+        <<: [ *not-found-error-response, *timeout-error-response, *server-error-response ]
+    patch:
+      tags:
+        - "release pages"
+      description: update release page
+      operationId: update_release_page
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReleasePageRequest"
+      responses:
+        "200":
+          description: release page response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleasePage"
+        <<: [ *bad-request-error-response, *not-found-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
 
 components:
   schemas:
@@ -52,16 +134,75 @@ components:
         - instance
         - server_time
 
+    UUID:
+      type: string
+      format: uuid
+
+    ReleasePageCommon:
+      required:
+        - slug
+        - title
+        - cover_media_id
+        - links
+      properties:
+        slug:
+          type: string
+          pattern: "^[a-z0-9-]+$"
+          example: example-slug
+          minLength: 6
+          maxLength: 20
+        cover_media_id:
+          $ref: "#/components/schemas/UUID"
+        artist:
+          type: string
+          maxLength: 100
+          default: ""
+          example: "poterpevshie"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: "word"
+        links:
+          type: array
+          minItems: 0
+          maxItems: 10
+          items:
+            type: string
+            format: uri
+
+    ReleasePage:
+      allOf:
+        - type: object
+          required:
+            - id
+            - created_at
+            - updated_at
+            - artist
+          properties:
+            id:
+              $ref: "#/components/schemas/UUID"
+            created_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+        - $ref: "#/components/schemas/ReleasePageCommon"
+
+    CreateReleasePageRequest:
+      $ref: "#/components/schemas/ReleasePageCommon"
+
     Error:
       required: [ error ]
       properties:
         error:
           type: object
           required: [ type, status_code ]
-          properties: &base-error-properties
+          properties:
             type:
               type: string
-              example: ERROR_TYPE
+              example: EXAMPLE_ERROR_TYPE
               description: Identifier of the error type
             status_code:
               type: integer
@@ -72,14 +213,32 @@ components:
               description: Error message
               example: Error message
 
-    TimeoutError:
-      required: [ error ]
-      properties:
-        error:
-          type: object
-          required: [ type, status_code ]
+    EntityNotFoundError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
           properties:
-            <<: *base-error-properties
-            type:
-              type: string
-              enum: [ RESPONSE_TIMEOUT ]
+            error:
+              properties:
+                type:
+                  enum: [ ENTITY_NOT_FOUND ]
+
+    ValidationError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          properties:
+            error:
+              properties:
+                type:
+                  enum: [ VALIDATION_FAILED ]
+
+    TimeoutError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          properties:
+            error:
+              properties:
+                type:
+                  enum: [ RESPONSE_TIMEOUT ]

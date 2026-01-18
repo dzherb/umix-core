@@ -28,7 +28,8 @@ func WriteResponse(
 	}
 }
 
-// WriteOKResponse is a wrapper around WriteResponse for writing 200 responses.
+// WriteOKResponse is a convenience wrapper over WriteResponse
+// for writing 200 responses.
 func WriteOKResponse(
 	w http.ResponseWriter,
 	r *http.Request,

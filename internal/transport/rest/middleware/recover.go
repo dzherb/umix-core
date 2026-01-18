@@ -27,7 +27,7 @@ func Recover(log *slog.Logger) func(next http.Handler) http.Handler {
 						)
 
 					if !aw.wrote.Load() {
-						api.WriteError(w, r, api.DefaultInternalError)
+						api.WriteErrorResponse(w, r, api.DefaultInternalError)
 					}
 				}
 			}()

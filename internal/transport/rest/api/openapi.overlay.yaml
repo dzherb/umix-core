@@ -1,38 +1,43 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/OAI/Overlay-Specification/refs/heads/main/schemas/v1.0/schema.yaml
-overlay: 1.0.0  # see https://spec.openapis.org/overlay/v1.0.0.html
+overlay: 1.0.0
 info:
-  title: Adjust the schema to fine tune code generation
+  title: "Schema adjustments for better go code generation. Overlay reference: https://spec.openapis.org/overlay/v1.0.0.html"
+  description:
   version: 0.1.0
 actions:
-  - target: "$"
-    description: Modify error structs
+  - target: "$.components.schemas"
+    description: "Fine tune go structs. See https://github.com/oapi-codegen/oapi-codegen?tab=readme-ov-file#openapi-extensions"
     update:
-      components:
-        schemas:
-          Error:
+      UUID:
+        x-go-type: uuid.UUID
+        x-go-type-import:
+          path: github.com/google/uuid
+      ReleasePageCommon:
+        properties:
+          artist:
+            x-go-type-skip-optional-pointer: true
+      Error:
+        properties:
+          error:
+            x-go-name: ErrorBody
             properties:
-              error:
-                # see https://github.com/oapi-codegen/oapi-codegen?tab=readme-ov-file#openapi-extensions
-                x-go-name: ErrorBody
-                properties:
-                  type:
-                    x-order: 1
-                    x-go-type: string
-                  status_code:
-                    x-order: 2
-                  message:
-                    x-order: 3
-                    x-go-type-skip-optional-pointer: true
-          TimeoutError:
-            properties:
-              error:
-                x-go-name: ErrorBody
-                properties:
-                  type:
-                    x-order: 1
-                    x-go-type: string
-                  status_code:
-                    x-order: 2
-                  message:
-                    x-order: 3
-                    x-go-type-skip-optional-pointer: true
+              type:
+                x-order: 1
+                x-go-type: string
+              status_code:
+                x-order: 2
+              message:
+                x-order: 3
+                x-go-type-skip-optional-pointer: true
+      EntityNotFoundError:
+        allOf:
+          - type: object
+            x-go-type: Error
+      ValidationError:
+        allOf:
+          - type: object
+            x-go-type: Error
+      TimeoutError:
+        allOf:
+          - type: object
+            x-go-type: Error

@@ -34,9 +34,9 @@ func validationErrorHandler( //nolint:funlen
 ) {
 	switch opts.StatusCode {
 	case http.StatusBadRequest:
-		api.WriteError(
+		api.WriteErrorResponse(
 			w, r,
-			api.NewError(
+			api.NewErrorResponse(
 				// we prefer 422 over 400 on validation failure
 				http.StatusUnprocessableEntity,
 				api.ValidationFailedErrorType,
@@ -45,9 +45,9 @@ func validationErrorHandler( //nolint:funlen
 		)
 
 	case http.StatusUnauthorized:
-		api.WriteError(
+		api.WriteErrorResponse(
 			w, r,
-			api.NewError(
+			api.NewErrorResponse(
 				http.StatusUnauthorized,
 				api.SecurityRequirementsFailedErrorType,
 				err.Error(),
@@ -57,9 +57,9 @@ func validationErrorHandler( //nolint:funlen
 		msg := err.Error()
 
 		if msg == "method not allowed" { // ugly...
-			api.WriteError(
+			api.WriteErrorResponse(
 				w, r,
-				api.NewError(
+				api.NewErrorResponse(
 					http.StatusMethodNotAllowed,
 					api.MethodNotAllowedErrorType,
 					fmt.Sprintf(
@@ -73,9 +73,9 @@ func validationErrorHandler( //nolint:funlen
 			return
 		}
 
-		api.WriteError(
+		api.WriteErrorResponse(
 			w, r,
-			api.NewError(
+			api.NewErrorResponse(
 				http.StatusNotFound,
 				api.ResourceDoesNotExistErrorType,
 				fmt.Sprintf(
@@ -92,6 +92,6 @@ func validationErrorHandler( //nolint:funlen
 				slog.String("error", err.Error()),
 			)
 
-		api.WriteError(w, r, api.DefaultInternalError)
+		api.WriteErrorResponse(w, r, api.DefaultInternalError)
 	}
 }
