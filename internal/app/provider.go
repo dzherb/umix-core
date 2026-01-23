@@ -25,13 +25,3 @@ func (p *Provider[T]) Get() T {
 
 	return *ptr
 }
-
-func (p *Provider[T]) Swap(v T) T {
-	old := p.v.Swap(&v)
-	if old == nil {
-		var old T
-		return old
-	}
-
-	return *old
-}

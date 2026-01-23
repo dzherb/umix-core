@@ -114,11 +114,6 @@ func (c *DBLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	old := c.db.Swap(pool)
-	if old != nil {
-		old.Close()
-	}
-
 	return nil
 }
 
