@@ -13,9 +13,22 @@ import (
 	"umix/internal/transport/rest/api"
 )
 
+const URLRegexp = `^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$` //nolint:lll
+
 // OAPIValidator creates a middleware that validates
 // requests against the provided openapi specification.
 func OAPIValidator(spec *openapi3.T) func(http.Handler) http.Handler {
+	openapi3.DefineStringFormatValidator(
+		"uuid",
+		openapi3.NewRegexpFormatValidator(
+			openapi3.FormatOfStringForUUIDOfRFC4122,
+		),
+	)
+	openapi3.DefineStringFormatValidator(
+		"uri",
+		openapi3.NewRegexpFormatValidator(URLRegexp),
+	)
+
 	return oapimiddleware.OapiRequestValidatorWithOptions(
 		spec,
 		&oapimiddleware.Options{
