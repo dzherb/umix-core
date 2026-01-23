@@ -9,3 +9,8 @@ output-options:
   skip-prune: true
   overlay:
     path: openapi.overlay.yaml
+  user-templates:
+    stdhttp/std-http-handler.tmpl: ./templates/std-http-handler.tmpl
+    stdhttp/std-http-interface.tmpl: ./templates/std-http-interface.tmpl
+    stdhttp/std-http-middleware.tmpl: ./templates/std-http-middleware.tmpl
+    request-bodies.tmpl: ./templates/request-bodies.tmpl
