@@ -10,6 +10,16 @@ import (
 	"github.com/google/uuid"
 )
 
+type MediaFile struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	UserID    uuid.UUID
+	Status    string
+	MimeType  string
+	SizeBytes int64
+}
+
 type User struct {
 	ID        uuid.UUID
 	CreatedAt time.Time

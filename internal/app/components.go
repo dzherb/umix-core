@@ -204,3 +204,51 @@ func (c *ServerLifecycle) buildAPIHandler(
 		cfg,
 	)
 }
+
+type DriveLifecycle struct {
+	log           *Provider[*slog.Logger]
+	db            *Provider[*pgxpool.Pool]
+	driveProvider *Provider[*drive.Drive]
+}
+
+func NewDrive(
+	log *Provider[*slog.Logger],
+	db *Provider[*pgxpool.Pool],
+) (*DriveLifecycle, *Provider[*drive.Drive]) {
+	driveProvider := &Provider[*drive.Drive]{}
+
+	return &DriveLifecycle{
+		log:           log,
+		db:            db,
+		driveProvider: driveProvider,
+	}, driveProvider
+}
+
+func (c *DriveLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
+	s3Cfg, err := s3Config(cfg)
+	if err != nil {
+		return err
+	}
+
+	minioClient, err := minioInfra.NewMinioClient(
+		ctx,
+		c.log.Get(),
+		s3Cfg,
+	)
+	if err != nil {
+		return err
+	}
+
+	db := c.db.Get()
+
+	c.driveProvider.Set(
+		drive.New(
+			c.log.Get(),
+			drive.NewS3Client(minioClient),
+			db,
+			repository.NewMediaFilesRepository(db),
+		),
+	)
+
+	return nil
+}

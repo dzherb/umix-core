@@ -38,6 +38,7 @@ func TestConfigParsers_NoErrorsOnValidInput(t *testing.T) {
 		wrapParserNoErr(app.APIConfig),
 		wrapParser(app.PostgresTraceLevel),
 		wrapParser(app.PostgresConfig),
+		wrapParser(app.S3Config),
 	}
 
 	fileSource := config.FileSource("../../configs/config.dev.json")

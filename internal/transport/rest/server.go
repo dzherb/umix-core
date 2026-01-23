@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"reflect"
 	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/justinas/alice"
@@ -42,7 +41,7 @@ const apiPrefix = "/api"
 
 func RootHandler(
 	log *slog.Logger,
-	apiImpl api.ServerInterface,
+	apiImpl api.HandlerInterface,
 	cfg APIConfig,
 ) http.Handler {
 	spec, err := api.GetSwagger()
@@ -52,19 +51,12 @@ func RootHandler(
 
 	apiHandler := api.HandlerWithOptions(
 		apiImpl,
-		api.StdHTTPServerOptions{
+		api.Options{
 			BaseRouter: http.NewServeMux(),
-			// this func probably won't be called,
+			// RequestErrorHandler is not expected to be called,
 			// OAPIValidator should handle all validation errors
-			ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-				log.Warn(
-					"unexpected use of ErrorHandlerFunc",
-					slog.String("error", err.Error()),
-					slog.String("url", r.URL.String()),
-				)
-
-				api.WriteErrorResponse(w, r, api.DefaultInternalError)
-			},
+			RequestErrorHandlerFunc:  api.RequestErrorHandler,
+			ResponseErrorHandlerFunc: api.ResponseErrorHandler,
 		},
 	)
 

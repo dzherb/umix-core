@@ -23,5 +23,11 @@
       "trace_level": "info",
       "statement_timeout": "10s"
     }
+  },
+  "s3_storage": {
+    "endpoint": "localhost:9000",
+    "access_key": "minioadmin",
+    "secret_key": "minioadmin",
+    "use_ssl": false
   }
 }

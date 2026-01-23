@@ -12,11 +12,23 @@ actions:
         x-go-type: uuid.UUID
         x-go-type-import:
           path: github.com/google/uuid
+      MediaMimeType:
+        x-go-type: string
+      InitMediaUploadRequest:
+        properties:
+          md5:
+            x-go-type: string
+      InitMediaUploadResponse:
+        properties:
+          upload:
+            properties:
+              method:
+                x-go-type: string
       ReleasePageCommon:
         properties:
           artist:
             x-go-type-skip-optional-pointer: true
-      Error:
+      ErrorResponse:
         properties:
           error:
             x-go-name: ErrorBody
@@ -29,15 +41,15 @@ actions:
               message:
                 x-order: 3
                 x-go-type-skip-optional-pointer: true
-      EntityNotFoundError:
+      EntityNotFoundErrorResponse:
         allOf:
           - type: object
-            x-go-type: Error
-      ValidationError:
+            x-go-type: ErrorResponse
+      ValidationErrorResponse:
         allOf:
           - type: object
-            x-go-type: Error
-      TimeoutError:
+            x-go-type: ErrorResponse
+      TimeoutErrorResponse:
         allOf:
           - type: object
-            x-go-type: Error
+            x-go-type: ErrorResponse

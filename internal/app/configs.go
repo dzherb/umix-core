@@ -142,3 +142,33 @@ func postgresConfig(k *koanf.Koanf) (postgres.Config, error) {
 
 	return cfg, nil
 }
+
+func s3Config(k *koanf.Koanf) (minio.Config, error) {
+	const (
+		endpointKey = "s3_storage.endpoint"
+		accessKey   = "s3_storage.access_key"
+		secretKey   = "s3_storage.secret_key" //nolint:gosec
+		useSSL      = "s3_storage.use_ssl"
+	)
+
+	var cfg minio.Config
+
+	cfg.Endpoint = k.String(endpointKey)
+	if cfg.Endpoint == "" {
+		return cfg, valueRequiredError(endpointKey)
+	}
+
+	cfg.AccessKey = k.String(accessKey)
+	if cfg.AccessKey == "" {
+		return cfg, valueRequiredError(accessKey)
+	}
+
+	cfg.SecretKey = k.String(secretKey)
+	if cfg.SecretKey == "" {
+		return cfg, valueRequiredError(secretKey)
+	}
+
+	cfg.UseSSL = k.Bool(useSSL)
+
+	return cfg, nil
+}

@@ -13,35 +13,35 @@ x-error-responses:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
   not-found-error-response: &not-found-error-response
     "404":
       description: entity not found error
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/EntityNotFoundError"
+            $ref: "#/components/schemas/EntityNotFoundErrorResponse"
   validation-error-response: &validation-error-response
     "422":
       description: validation error
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/ValidationError"
+            $ref: "#/components/schemas/ValidationErrorResponse"
   server-error-response: &server-error-response
     "500":
       description: server error
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
   timeout-error-response: &timeout-error-response
     "504":
       description: response timeout error
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/TimeoutError"
+            $ref: "#/components/schemas/TimeoutErrorResponse"
 
 paths:
   "/ping":
@@ -55,8 +55,45 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Ping"
+                $ref: "#/components/schemas/PingResponse"
         <<: [ *timeout-error-response, *server-error-response ]
+  "/media/uploads":
+    post:
+      tags:
+        - "media"
+      operationId: init_media_upload
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitMediaUploadRequest"
+      responses:
+        "200":
+          description: media upload successfully initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InitMediaUploadResponse"
+        <<: [ *validation-error-response, *timeout-error-response, *server-error-response ]
+  "/media/uploads/{upload_id}/finalize":
+    post:
+      tags:
+        - "media"
+      operationId: finalize_media_upload
+      parameters:
+        - name: upload_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      responses:
+        "200":
+          description: media successfully created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinalizeMediaUploadResponse"
+        <<: [ *bad-request-error-response, *not-found-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
   "/pages/releases":
     post:
       tags:
@@ -73,7 +110,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReleasePage"
+                $ref: "#/components/schemas/ReleasePageResponse"
         <<: [ *bad-request-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
   "/pages/releases/{id}":
     get:
@@ -92,7 +129,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReleasePage"
+                $ref: "#/components/schemas/ReleasePageResponse"
         <<: [ *not-found-error-response, *timeout-error-response, *server-error-response ]
     patch:
       tags:
@@ -116,20 +153,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReleasePage"
+                $ref: "#/components/schemas/ReleasePageResponse"
         <<: [ *bad-request-error-response, *not-found-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
 
 components:
   schemas:
-    Ping:
+    PingResponse:
       properties:
         instance:
           type: string
           description: Name of the server instance
         server_time:
-          type: integer
-          format: int64
-          description: Server time as a unix timestamp
+          type: string
+          format: date-time
+          description: Server time
       required:
         - instance
         - server_time
@@ -138,11 +175,71 @@ components:
       type: string
       format: uuid
 
+    MediaMimeType:
+      type: string
+      enum:
+        - image/jpeg
+        - image/png
+        - image/webp
+
+    MediaSizeBytes:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 52428800 # 50MB
+
+    InitMediaUploadRequest:
+      type: object
+      required: [ mime_type, size_bytes, md5 ]
+      properties:
+        mime_type:
+          $ref: "#/components/schemas/MediaMimeType"
+        size_bytes:
+          $ref: "#/components/schemas/MediaSizeBytes"
+        md5:
+          description: base64 encoded file hash
+          example: "pKlh1eo1ZAH9haFcxRo5+A=="
+          type: string
+          format: byte
+
+    InitMediaUploadResponse:
+      type: object
+      required: [upload_id, upload]
+      properties:
+        upload_id:
+          $ref: "#/components/schemas/UUID"
+        upload:
+          type: object
+          required: [url, method, headers, expires_at]
+          properties:
+            url:
+              type: string
+              format: uri
+            method:
+              type: string
+              enum: [ PUT ]
+            headers:
+              type: object
+              additionalProperties:
+                type: string
+              example:
+                X-Example-Header: example_data
+            expires_at:
+              type: string
+              format: date-time
+
+    FinalizeMediaUploadResponse:
+      type: object
+      required:
+        - media_id
+      properties:
+        media_id:
+          $ref: "#/components/schemas/UUID"
+
     ReleasePageCommon:
       required:
         - slug
         - title
-        - cover_media_id
         - links
       properties:
         slug:
@@ -151,8 +248,6 @@ components:
           example: example-slug
           minLength: 6
           maxLength: 20
-        cover_media_id:
-          $ref: "#/components/schemas/UUID"
         artist:
           type: string
           maxLength: 100
@@ -171,7 +266,7 @@ components:
             type: string
             format: uri
 
-    ReleasePage:
+    ReleasePageResponse:
       allOf:
         - type: object
           required:
@@ -188,12 +283,40 @@ components:
             updated_at:
               type: string
               format: date-time
+            is_published:
+              type: boolean
+              example: false
         - $ref: "#/components/schemas/ReleasePageCommon"
+        - type: object
+          required:
+            - cover
+          properties:
+            cover:
+              type: object
+              required:
+                - media_id
+                - original_url
+              properties:
+                media_id:
+                  $ref: "#/components/schemas/UUID"
+                original_url:
+                  type: string
+                  format: uri
+                preview_300_300_url:
+                  type: string
+                  format: uri
 
     CreateReleasePageRequest:
-      $ref: "#/components/schemas/ReleasePageCommon"
+      allOf:
+        - $ref: "#/components/schemas/ReleasePageCommon"
+        - type: object
+          required:
+            - cover_media_id
+          properties:
+            cover_media_id:
+              $ref: "#/components/schemas/UUID"
 
-    Error:
+    ErrorResponse:
       required: [ error ]
       properties:
         error:
@@ -213,9 +336,9 @@ components:
               description: Error message
               example: Error message
 
-    EntityNotFoundError:
+    EntityNotFoundErrorResponse:
       allOf:
-        - $ref: "#/components/schemas/Error"
+        - $ref: "#/components/schemas/ErrorResponse"
         - type: object
           properties:
             error:
@@ -223,9 +346,9 @@ components:
                 type:
                   enum: [ ENTITY_NOT_FOUND ]
 
-    ValidationError:
+    ValidationErrorResponse:
       allOf:
-        - $ref: "#/components/schemas/Error"
+        - $ref: "#/components/schemas/ErrorResponse"
         - type: object
           properties:
             error:
@@ -233,9 +356,9 @@ components:
                 type:
                   enum: [ VALIDATION_FAILED ]
 
-    TimeoutError:
+    TimeoutErrorResponse:
       allOf:
-        - $ref: "#/components/schemas/Error"
+        - $ref: "#/components/schemas/ErrorResponse"
         - type: object
           properties:
             error:

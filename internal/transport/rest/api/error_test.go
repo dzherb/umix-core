@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,25 +12,51 @@ import (
 	"umix/internal/transport/rest/api"
 )
 
-func TestWriteErrorResponse(t *testing.T) {
+func TestResponseErrorHandler(t *testing.T) {
 	t.Parallel()
 
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	cases := []struct {
+		err            error
+		expectedStatus int
+		expectedBody   string
+	}{
+		{
+			api.NewErrorResponse(http.StatusTeapot, "TEAPOT", "I am a teapot"),
+			http.StatusTeapot,
+			`{"error":{"type":"TEAPOT","status_code":418,"message":"I am a teapot"}}`,
+		},
+		{
+			api.DefaultInternalError,
+			http.StatusInternalServerError,
+			`{"error":{"type":"INTERNAL_ERROR","status_code":500,"message":"Something went wrong"}}`,
+		},
+		{
+			errors.New("not an ErrorResponse type"),
+			http.StatusInternalServerError,
+			`{"error":{"type":"INTERNAL_ERROR","status_code":500,"message":"Something went wrong"}}`,
+		},
+		{
+			nil,
+			http.StatusInternalServerError,
+			`{"error":{"type":"INTERNAL_ERROR","status_code":500,"message":"Something went wrong"}}`,
+		},
+	}
 
-	api.WriteErrorResponse(
-		w, r,
-		api.NewErrorResponse(
-			http.StatusBadRequest,
-			"ERR_BAD_REQUEST",
-			"Bad request",
-		),
-	)
+	for _, c := range cases {
+		t.Run(fmt.Sprintf("%s", c.err), func(t *testing.T) {
+			t.Parallel()
 
-	assert.Equal(t, http.StatusBadRequest, w.Code)
-	assert.JSONEq(
-		t,
-		`{"error":{"type":"ERR_BAD_REQUEST","status_code":400,"message":"Bad request"}}`,
-		w.Body.String(),
-	)
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+
+			api.ResponseErrorHandler(w, r, c.err)
+
+			assert.Equal(t, c.expectedStatus, w.Code)
+			assert.JSONEq(
+				t,
+				c.expectedBody,
+				w.Body.String(),
+			)
+		})
+	}
 }

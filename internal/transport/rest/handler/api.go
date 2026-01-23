@@ -4,17 +4,18 @@ import (
 	"umix/internal/transport/rest/api"
 )
 
-type ServerInterfaceImpl struct {
+type API struct {
 	*PingHandler
+	*MediaHandler
 	*ReleasePagesHandler
 }
 
-var _ api.ServerInterface = new(ServerInterfaceImpl)
+var _ api.HandlerInterface = new(API)
 
-func NewServerInterface(
+func NewAPI(
 	ping *PingHandler,
-) *ServerInterfaceImpl {
-	return &ServerInterfaceImpl{
+) *API {
+	return &API{
 		PingHandler: ping,
 	}
 }

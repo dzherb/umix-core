@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -22,13 +23,19 @@ import (
 )
 
 // CreateReleasePageRequest defines model for CreateReleasePageRequest.
-type CreateReleasePageRequest = ReleasePageCommon
+type CreateReleasePageRequest struct {
+	Artist       string   `json:"artist,omitempty"`
+	CoverMediaID UUID     `json:"cover_media_id"`
+	Links        []string `json:"links"`
+	Slug         string   `json:"slug"`
+	Title        string   `json:"title"`
+}
 
-// EntityNotFoundError defines model for EntityNotFoundError.
-type EntityNotFoundError = Error
+// EntityNotFoundErrorResponse defines model for EntityNotFoundErrorResponse.
+type EntityNotFoundErrorResponse = ErrorResponse
 
-// Error defines model for Error.
-type Error struct {
+// ErrorResponse defines model for ErrorResponse.
+type ErrorResponse struct {
 	ErrorBody struct {
 		// Type Identifier of the error type
 		Type string `json:"type"`
@@ -41,44 +48,81 @@ type Error struct {
 	} `json:"error"`
 }
 
-// Ping defines model for Ping.
-type Ping struct {
+// FinalizeMediaUploadResponse defines model for FinalizeMediaUploadResponse.
+type FinalizeMediaUploadResponse struct {
+	MediaID UUID `json:"media_id"`
+}
+
+// InitMediaUploadRequest defines model for InitMediaUploadRequest.
+type InitMediaUploadRequest struct {
+	// MD5 base64 encoded file hash
+	MD5       string         `json:"md5"`
+	MimeType  MediaMimeType  `json:"mime_type"`
+	SizeBytes MediaSizeBytes `json:"size_bytes"`
+}
+
+// InitMediaUploadResponse defines model for InitMediaUploadResponse.
+type InitMediaUploadResponse struct {
+	Upload struct {
+		ExpiresAt time.Time         `json:"expires_at"`
+		Headers   map[string]string `json:"headers"`
+		Method    string            `json:"method"`
+		URL       string            `json:"url"`
+	} `json:"upload"`
+	UploadID UUID `json:"upload_id"`
+}
+
+// MediaMimeType defines model for MediaMimeType.
+type MediaMimeType = string
+
+// MediaSizeBytes defines model for MediaSizeBytes.
+type MediaSizeBytes = int64
+
+// PingResponse defines model for PingResponse.
+type PingResponse struct {
 	// Instance Name of the server instance
 	Instance string `json:"instance"`
 
-	// ServerTime Server time as a unix timestamp
-	ServerTime int64 `json:"server_time"`
-}
-
-// ReleasePage defines model for ReleasePage.
-type ReleasePage struct {
-	Artist       string    `json:"artist"`
-	CoverMediaId UUID      `json:"cover_media_id"`
-	CreatedAt    time.Time `json:"created_at"`
-	Id           UUID      `json:"id"`
-	Links        []string  `json:"links"`
-	Slug         string    `json:"slug"`
-	Title        string    `json:"title"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	// ServerTime Server time
+	ServerTime time.Time `json:"server_time"`
 }
 
 // ReleasePageCommon defines model for ReleasePageCommon.
 type ReleasePageCommon struct {
-	Artist       string   `json:"artist,omitempty"`
-	CoverMediaId UUID     `json:"cover_media_id"`
-	Links        []string `json:"links"`
-	Slug         string   `json:"slug"`
-	Title        string   `json:"title"`
+	Artist string   `json:"artist,omitempty"`
+	Links  []string `json:"links"`
+	Slug   string   `json:"slug"`
+	Title  string   `json:"title"`
 }
 
-// TimeoutError defines model for TimeoutError.
-type TimeoutError = Error
+// ReleasePageResponse defines model for ReleasePageResponse.
+type ReleasePageResponse struct {
+	Artist string `json:"artist"`
+	Cover  struct {
+		MediaID          UUID    `json:"media_id"`
+		OriginalURL      string  `json:"original_url"`
+		Preview300300URL *string `json:"preview_300_300_url,omitempty"`
+	} `json:"cover"`
+	CreatedAt   time.Time `json:"created_at"`
+	ID          UUID      `json:"id"`
+	IsPublished *bool     `json:"is_published,omitempty"`
+	Links       []string  `json:"links"`
+	Slug        string    `json:"slug"`
+	Title       string    `json:"title"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// TimeoutErrorResponse defines model for TimeoutErrorResponse.
+type TimeoutErrorResponse = ErrorResponse
 
 // UUID defines model for UUID.
 type UUID = uuid.UUID
 
-// ValidationError defines model for ValidationError.
-type ValidationError = Error
+// ValidationErrorResponse defines model for ValidationErrorResponse.
+type ValidationErrorResponse = ErrorResponse
+
+// InitMediaUploadJSONRequestBody defines body for InitMediaUpload for application/json ContentType.
+type InitMediaUploadJSONRequestBody = InitMediaUploadRequest
 
 // CreateReleasePageJSONRequestBody defines body for CreateReleasePage for application/json ContentType.
 type CreateReleasePageJSONRequestBody = CreateReleasePageRequest
@@ -86,47 +130,210 @@ type CreateReleasePageJSONRequestBody = CreateReleasePageRequest
 // UpdateReleasePageJSONRequestBody defines body for UpdateReleasePage for application/json ContentType.
 type UpdateReleasePageJSONRequestBody = CreateReleasePageRequest
 
-// ServerInterface represents all server handlers.
-type ServerInterface interface {
+type InitMediaUploadRequestObject struct {
+	Body *InitMediaUploadJSONRequestBody
+}
+
+type InitMediaUploadResponseObject interface {
+	VisitInitMediaUploadResponse(w http.ResponseWriter) error
+}
+
+func (r InitMediaUploadResponse) VisitInitMediaUploadResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(r)
+}
+
+type FinalizeMediaUploadRequestObject struct {
+	UploadID UUID `json:"upload_id"`
+}
+
+type FinalizeMediaUploadResponseObject interface {
+	VisitFinalizeMediaUploadResponse(w http.ResponseWriter) error
+}
+
+func (r FinalizeMediaUploadResponse) VisitFinalizeMediaUploadResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(r)
+}
+
+type CreateReleasePageRequestObject struct {
+	Body *CreateReleasePageJSONRequestBody
+}
+
+type CreateReleasePageResponseObject interface {
+	VisitCreateReleasePageResponse(w http.ResponseWriter) error
+}
+
+func (r ReleasePageResponse) VisitCreateReleasePageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(r)
+}
+
+type GetReleasePageRequestObject struct {
+	ID UUID `json:"id"`
+}
+
+type GetReleasePageResponseObject interface {
+	VisitGetReleasePageResponse(w http.ResponseWriter) error
+}
+
+func (r ReleasePageResponse) VisitGetReleasePageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(r)
+}
+
+type UpdateReleasePageRequestObject struct {
+	ID   UUID `json:"id"`
+	Body *UpdateReleasePageJSONRequestBody
+}
+
+type UpdateReleasePageResponseObject interface {
+	VisitUpdateReleasePageResponse(w http.ResponseWriter) error
+}
+
+func (r ReleasePageResponse) VisitUpdateReleasePageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(r)
+}
+
+type PingRequestObject struct {
+}
+
+type PingResponseObject interface {
+	VisitPingResponse(w http.ResponseWriter) error
+}
+
+func (r PingResponse) VisitPingResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(r)
+}
+
+// HandlerInterface represents all server handlers.
+type HandlerInterface interface {
+
+	// (POST /media/uploads)
+	InitMediaUpload(w http.ResponseWriter, r *http.Request, request InitMediaUploadRequestObject) (InitMediaUploadResponseObject, error)
+
+	// (POST /media/uploads/{upload_id}/finalize)
+	FinalizeMediaUpload(w http.ResponseWriter, r *http.Request, request FinalizeMediaUploadRequestObject) (FinalizeMediaUploadResponseObject, error)
 
 	// (POST /pages/releases)
-	CreateReleasePage(w http.ResponseWriter, r *http.Request)
+	CreateReleasePage(w http.ResponseWriter, r *http.Request, request CreateReleasePageRequestObject) (CreateReleasePageResponseObject, error)
 
 	// (GET /pages/releases/{id})
-	GetReleasePage(w http.ResponseWriter, r *http.Request, id UUID)
+	GetReleasePage(w http.ResponseWriter, r *http.Request, request GetReleasePageRequestObject) (GetReleasePageResponseObject, error)
 
 	// (PATCH /pages/releases/{id})
-	UpdateReleasePage(w http.ResponseWriter, r *http.Request, id UUID)
+	UpdateReleasePage(w http.ResponseWriter, r *http.Request, request UpdateReleasePageRequestObject) (UpdateReleasePageResponseObject, error)
 
 	// (GET /ping)
-	Ping(w http.ResponseWriter, r *http.Request)
+	Ping(w http.ResponseWriter, r *http.Request, request PingRequestObject) (PingResponseObject, error)
 }
 
-// ServerInterfaceWrapper converts contexts to parameters.
-type ServerInterfaceWrapper struct {
-	Handler            ServerInterface
-	HandlerMiddlewares []MiddlewareFunc
-	ErrorHandlerFunc   func(w http.ResponseWriter, r *http.Request, err error)
+// HandlerInterfaceWrapper converts contexts to parameters.
+type HandlerInterfaceWrapper struct {
+	handler HandlerInterface
+	options Options
 }
 
-type MiddlewareFunc func(http.Handler) http.Handler
+// InitMediaUpload operation middleware
+func (hiw *HandlerInterfaceWrapper) InitMediaUpload(w http.ResponseWriter, r *http.Request) {
 
-// CreateReleasePage operation middleware
-func (siw *ServerInterfaceWrapper) CreateReleasePage(w http.ResponseWriter, r *http.Request) {
+	var request InitMediaUploadRequestObject
 
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateReleasePage(w, r)
-	}))
+	var body InitMediaUploadJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		hiw.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
 
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
+	response, err := hiw.handler.InitMediaUpload(w, r, request)
+
+	if err != nil {
+		hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		return
 	}
 
-	handler.ServeHTTP(w, r)
+	if response != nil {
+		if err := response.VisitInitMediaUploadResponse(w); err != nil {
+			hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	}
+}
+
+// FinalizeMediaUpload operation middleware
+func (hiw *HandlerInterfaceWrapper) FinalizeMediaUpload(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "upload_id" -------------
+	var uploadID UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "upload_id", r.PathValue("upload_id"), &uploadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		hiw.options.RequestErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "upload_id", Err: err})
+		return
+	}
+
+	var request FinalizeMediaUploadRequestObject
+
+	request.UploadID = uploadID
+
+	response, err := hiw.handler.FinalizeMediaUpload(w, r, request)
+
+	if err != nil {
+		hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		return
+	}
+
+	if response != nil {
+		if err := response.VisitFinalizeMediaUploadResponse(w); err != nil {
+			hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	}
+}
+
+// CreateReleasePage operation middleware
+func (hiw *HandlerInterfaceWrapper) CreateReleasePage(w http.ResponseWriter, r *http.Request) {
+
+	var request CreateReleasePageRequestObject
+
+	var body CreateReleasePageJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		hiw.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	response, err := hiw.handler.CreateReleasePage(w, r, request)
+
+	if err != nil {
+		hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		return
+	}
+
+	if response != nil {
+		if err := response.VisitCreateReleasePageResponse(w); err != nil {
+			hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	}
 }
 
 // GetReleasePage operation middleware
-func (siw *ServerInterfaceWrapper) GetReleasePage(w http.ResponseWriter, r *http.Request) {
+func (hiw *HandlerInterfaceWrapper) GetReleasePage(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 
@@ -135,23 +342,30 @@ func (siw *ServerInterfaceWrapper) GetReleasePage(w http.ResponseWriter, r *http
 
 	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		hiw.options.RequestErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
 	}
 
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetReleasePage(w, r, id)
-	}))
+	var request GetReleasePageRequestObject
 
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
+	request.ID = id
+
+	response, err := hiw.handler.GetReleasePage(w, r, request)
+
+	if err != nil {
+		hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		return
 	}
 
-	handler.ServeHTTP(w, r)
+	if response != nil {
+		if err := response.VisitGetReleasePageResponse(w); err != nil {
+			hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	}
 }
 
 // UpdateReleasePage operation middleware
-func (siw *ServerInterfaceWrapper) UpdateReleasePage(w http.ResponseWriter, r *http.Request) {
+func (hiw *HandlerInterfaceWrapper) UpdateReleasePage(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 
@@ -160,33 +374,52 @@ func (siw *ServerInterfaceWrapper) UpdateReleasePage(w http.ResponseWriter, r *h
 
 	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		hiw.options.RequestErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
 	}
 
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdateReleasePage(w, r, id)
-	}))
+	var request UpdateReleasePageRequestObject
 
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
+	request.ID = id
+
+	var body UpdateReleasePageJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		hiw.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	response, err := hiw.handler.UpdateReleasePage(w, r, request)
+
+	if err != nil {
+		hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		return
 	}
 
-	handler.ServeHTTP(w, r)
+	if response != nil {
+		if err := response.VisitUpdateReleasePageResponse(w); err != nil {
+			hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	}
 }
 
 // Ping operation middleware
-func (siw *ServerInterfaceWrapper) Ping(w http.ResponseWriter, r *http.Request) {
+func (hiw *HandlerInterfaceWrapper) Ping(w http.ResponseWriter, r *http.Request) {
 
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.Ping(w, r)
-	}))
+	var request PingRequestObject
 
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
+	response, err := hiw.handler.Ping(w, r, request)
+
+	if err != nil {
+		hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		return
 	}
 
-	handler.ServeHTTP(w, r)
+	if response != nil {
+		if err := response.VisitPingResponse(w); err != nil {
+			hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	}
 }
 
 type UnescapedCookieParamError struct {
@@ -259,8 +492,8 @@ func (e *TooManyValuesForParamError) Error() string {
 }
 
 // Handler creates http.Handler with routing matching OpenAPI spec.
-func Handler(si ServerInterface) http.Handler {
-	return HandlerWithOptions(si, StdHTTPServerOptions{})
+func Handler(hi HandlerInterface) http.Handler {
+	return HandlerWithOptions(hi, Options{})
 }
 
 // ServeMux is an abstraction of http.ServeMux.
@@ -269,46 +502,28 @@ type ServeMux interface {
 	ServeHTTP(w http.ResponseWriter, r *http.Request)
 }
 
-type StdHTTPServerOptions struct {
-	BaseURL          string
-	BaseRouter       ServeMux
-	Middlewares      []MiddlewareFunc
-	ErrorHandlerFunc func(w http.ResponseWriter, r *http.Request, err error)
-}
-
-// HandlerFromMux creates http.Handler with routing matching OpenAPI spec based on the provided mux.
-func HandlerFromMux(si ServerInterface, m ServeMux) http.Handler {
-	return HandlerWithOptions(si, StdHTTPServerOptions{
-		BaseRouter: m,
-	})
-}
-
-func HandlerFromMuxWithBaseURL(si ServerInterface, m ServeMux, baseURL string) http.Handler {
-	return HandlerWithOptions(si, StdHTTPServerOptions{
-		BaseURL:    baseURL,
-		BaseRouter: m,
-	})
+type Options struct {
+	BaseURL                  string
+	BaseRouter               ServeMux
+	RequestErrorHandlerFunc  func(w http.ResponseWriter, r *http.Request, err error)
+	ResponseErrorHandlerFunc func(w http.ResponseWriter, r *http.Request, err error)
 }
 
 // HandlerWithOptions creates http.Handler with additional options
-func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.Handler {
+func HandlerWithOptions(hi HandlerInterface, options Options) http.Handler {
 	m := options.BaseRouter
 
 	if m == nil {
 		m = http.NewServeMux()
 	}
-	if options.ErrorHandlerFunc == nil {
-		options.ErrorHandlerFunc = func(w http.ResponseWriter, r *http.Request, err error) {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-		}
+
+	wrapper := HandlerInterfaceWrapper{
+		handler: hi,
+		options: options,
 	}
 
-	wrapper := ServerInterfaceWrapper{
-		Handler:            si,
-		HandlerMiddlewares: options.Middlewares,
-		ErrorHandlerFunc:   options.ErrorHandlerFunc,
-	}
-
+	m.HandleFunc("POST "+options.BaseURL+"/media/uploads", wrapper.InitMediaUpload)
+	m.HandleFunc("POST "+options.BaseURL+"/media/uploads/{upload_id}/finalize", wrapper.FinalizeMediaUpload)
 	m.HandleFunc("POST "+options.BaseURL+"/pages/releases", wrapper.CreateReleasePage)
 	m.HandleFunc("GET "+options.BaseURL+"/pages/releases/{id}", wrapper.GetReleasePage)
 	m.HandleFunc("PATCH "+options.BaseURL+"/pages/releases/{id}", wrapper.UpdateReleasePage)
@@ -320,27 +535,35 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"H4sIAAAAAAAC/+xYYW/bNhP+K8K9/fZKkeJ2RadvWetuBlLbcOxiReAZjHSW2UokS1KZs0D/fSAp25Ks",
-	"Zt2aNQGWbxZ5unvu7uFzlG8h4YXgDJlWEN+CSjZYEPvztUSicYY5EoVTkuEMP5eotNkTkguUmqK1JFJT",
-	"t57impS5hhjAB9ySQuQIMQiuUQq8VhuK4ENBtufIMr2B+DSKfNA3wlgpLSnLwIdtkPHALAbqExUBF5py",
-	"RvJAcMo0Soi1LLHyIeHXKFcFppSsaGriP5O4hhj+Fx6yCuuUwsVi9AYqH3LKPlnYVGNhf6y5LIgBXUoK",
-	"XTiVxTtytqcHtERKcmN2VV5mxssh3fpXYHda6Q4iHwrKdo8vfRBEa5QMYvjtkgR/RMGPwfL/z/pQaKqN",
-	"92ag37lMe+rZiHB65KjyQeLnkkpMIb6EGqNzflTSXbWWlQ9Dpqm+GXP9lpcsHUrJpW1+nk/WEF/eXXxn",
-	"Xvld6uDOTXvZYb4FZGVhUA7H89H8w2o8ma/eThbjN7CsKpNJnRu/+oiJtu7bKw0uQQw1CJtMf9wvwClQ",
-	"KZKhY7hKJLWM3Hn0dttNynd3/hHHjRmXqXl8bpimiS7VKuFpD5Rf5vOp5yw8a+EfeE2Zfj44gDARMpTQ",
-	"cD/YF7Prd5Qi03RNUXp87ekNerZInrVuZfzr2bvp+XA1nM0ms9X8w3R4V9rtxRrFaZeddZBm4ku/v8eM",
-	"FPu6/8TTmyOmu96a5k9N2KMmU6Y0YUlPCcakwF3yCuU1Sm9v3HNQnclK06LH14V732x6RHnEKxnd2kel",
-	"SSE6XXv54rhr3bwaUJqRTaIN8W4f1XbmiVX6dEV0Sw1TojGwvnqS/Hq9LUX6N713EzQ61MDYcunvps+y",
-	"Tw3uwtcozmteFJw5ZThefpp3/8l5N6cF8lJ/30E3G15MJ+OL4Wo+ejecLObfPOgsC1o9L22edwmzMTmx",
-	"Lza5SQvBpbv9EVNqyKjelFcnCS/CjPMsx9D6NnDfk5ymxND4+5bv/dn56M3ZfDQZr96ejc6H33pRMK9S",
-	"tubHOh7sSRTDoqBb70KQBL2z6Qh8uEapnFl0cnoSGTZzgYwICjE8P4lOIrAnYWOTCAXJUIXSCY9dEtzp",
-	"i8nVlnGUQnx8IwfHbVTaTjwj5ZxpZPZdIkROE/t2+FE5HXNl/ivl+OLN39VSohKc1UgHUXRvcZuZ2Ujt",
-	"ktcF8ky5vB0IU9sX94ihbv1x9CuSenWx3Q3IRh4M7i1y98z0YLjemxwg/PA9kq9vPY2gL+4taEtne9vu",
-	"Om0vSbzcV9+capIpc+ybzDDiXfndQxXe0rQySDLsOVg/o26fKkEkKVCjVFaxqMFhVc+H+p5pRfQwWNxt",
-	"/esSdoO5Wj7Kk3R/fe37XuzBgtbMY1x7a2P4xOy7mG3HRrI5nkfuSuw17cHv0HxhbR6I6U9j6gHH1GM6",
-	"1k8z8/HOzPqPkd4hOXUfCv/asZq6z7WjXAyo1jl66t4lbJDkegPuC8VhdQJeyhxi2Ggt4jDMeULyDVc6",
-	"fhW9ikLz/WHEeBtYh0GrlVckDWrh6Gyb3YfSrsoHxnVgJaQX1qMRtn0femA+AGPtHyiWPb14HgWZD9Lc",
-	"19qHHhNVVf0ZAAD//3LbhKgeGwAA",
+	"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",
+	"vycAAA==",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

@@ -6,10 +6,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/stretchr/testify/suite"
 	"openapi.tanna.dev/go/validator/openapi3"
 
-	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 	"umix/internal/transport/rest/handler"
 )
@@ -17,6 +17,7 @@ import (
 type APITestSuite struct {
 	suite.Suite
 
+	spec          *openapi3.T
 	respValidator validator.Validator
 }
 
@@ -26,6 +27,7 @@ func (suite *APITestSuite) SetupSuite() {
 		panic("parsing swagger spec: " + err.Error())
 	}
 
+	suite.spec = spec
 	suite.respValidator = validator.NewValidator(spec)
 }
 
@@ -45,18 +47,20 @@ func (suite *APITestSuite) RecorderAndRequest(
 	return w, r
 }
 
-type appInstanceProvider struct{}
-
-func (a *appInstanceProvider) Get() string {
-	return "test"
-}
-
 func (suite *APITestSuite) TestPing() {
-	ping := handler.NewPingHandler(logger.Noop, &appInstanceProvider{})
+	ping := handler.NewPingHandler("test")
 
 	w, r := suite.RecorderAndRequest(http.MethodGet, "/ping", nil)
 
-	ping.Ping(w, r)
+	h := api.HandlerWithOptions(
+		handler.NewAPI(ping),
+		api.Options{
+			RequestErrorHandlerFunc:  api.RequestErrorHandler,
+			ResponseErrorHandlerFunc: api.ResponseErrorHandler,
+		},
+	)
+
+	h.ServeHTTP(w, r)
 
 	suite.Equal(http.StatusOK, w.Code)
 }

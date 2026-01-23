@@ -31,6 +31,7 @@ func Run(cfgPath string) error {
 	instanceLifecycle, instanceProvider := NewInstance()
 	logLifecycle, logProvider := NewLog(log)
 	dbLifecycle, dbProvider := NewDB(logProvider)
+	driveLifecycle, _ := NewDrive(logProvider, dbProvider)
 	serverLifecycle := NewServer(
 		instanceProvider,
 		logProvider,
@@ -43,6 +44,7 @@ func Run(cfgPath string) error {
 		instanceLifecycle,
 		logLifecycle,
 		dbLifecycle,
+		driveLifecycle,
 		serverLifecycle,
 	)
 
