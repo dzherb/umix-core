@@ -74,7 +74,7 @@ func (r *MediaFilesRepository) FindByID(
 	ctx context.Context,
 	id uuid.UUID,
 ) (*model.MediaFile, error) {
-	media, err := r.txAwareQueries(ctx).FindMediaFileByID(ctx, id)
+	media, err := r.txAwareQueries(ctx).FindReadyMediaFileByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, errors.Join(ErrMediaFileNotFound, err)
@@ -90,7 +90,7 @@ func (r *MediaFilesRepository) LockUploading(
 	ctx context.Context,
 	id uuid.UUID,
 ) (*model.MediaFile, error) {
-	media, err := r.txAwareQueries(ctx).FindUploadingMediaFileForUpdate(ctx, id)
+	media, err := r.txAwareQueries(ctx).LockUploadingMediaFile(ctx, id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, errors.Join(ErrMediaFileNotFound, err)
