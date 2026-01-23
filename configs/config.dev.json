@@ -1,7 +1,4 @@
 {
-  "meta": {
-    "watch_for_config_updates": true
-  },
   "app": {
     "instance": "dev_local",
     "startup_timeout": "10s",

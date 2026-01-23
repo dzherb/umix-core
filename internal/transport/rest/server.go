@@ -106,7 +106,7 @@ func NewServer(
 ) *Server {
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
-		Handler:           NewDynamicHandler(h),
+		Handler:           h,
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 	}
 
@@ -136,10 +136,6 @@ func (s *Server) Serve() error {
 	return nil
 }
 
-func (s *Server) SwapHandler(newHandler http.Handler) {
-	s.srv.Handler.(*DynamicHandler).Swap(newHandler)
-}
-
 const shutdownTimeout = 30 * time.Second
 
 func (s *Server) Shutdown(ctx context.Context) error {
@@ -151,23 +147,4 @@ func (s *Server) Shutdown(ctx context.Context) error {
 
 func (s *Server) Addr() string {
 	return s.srv.Addr
-}
-
-type DynamicHandler struct {
-	h atomic.Pointer[http.Handler]
-}
-
-func NewDynamicHandler(h http.Handler) *DynamicHandler {
-	d := &DynamicHandler{}
-	d.h.Store(&h)
-
-	return d
-}
-
-func (d *DynamicHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	(*d.h.Load()).ServeHTTP(w, r)
-}
-
-func (d *DynamicHandler) Swap(h http.Handler) {
-	d.h.Store(&h)
 }

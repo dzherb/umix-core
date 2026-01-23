@@ -23,12 +23,10 @@ func Run(cfgPath string) error {
 	// start with a default logger, then upgrade it
 	log := logger.NewDefault()
 
-	cfgUpdates, cancel, err := config.Watch(log, cfgPath)
+	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		return fmt.Errorf("error loading config: %w", err)
 	}
-
-	defer cancel()
 
 	instanceLifecycle, instanceProvider := NewInstance()
 	logLifecycle, logProvider := NewLog(log)
@@ -53,5 +51,5 @@ func Run(cfgPath string) error {
 		dbLifecycle,
 	)
 
-	return app.Run(ctx, cfgUpdates)
+	return app.Run(ctx, cfg)
 }

@@ -9,7 +9,6 @@ import (
 
 	"umix/internal/app"
 	"umix/internal/infra/config"
-	"umix/internal/logger"
 )
 
 type configParser func(*koanf.Koanf) error
@@ -41,10 +40,7 @@ func TestConfigParsers_NoErrorsOnValidInput(t *testing.T) {
 		wrapParser(app.PostgresConfig),
 	}
 
-	fileSource := config.FileSource(
-		logger.Noop,
-		"../../configs/config.dev.json",
-	)
+	fileSource := config.FileSource("../../configs/config.dev.json")
 	devCfg := koanf.New(config.KeysDelimiter)
 
 	require.NoError(t, devCfg.Load(fileSource.Provider, fileSource.Parser))

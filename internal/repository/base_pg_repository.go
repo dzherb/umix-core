@@ -10,13 +10,13 @@ import (
 )
 
 type postgresRepository struct {
-	db PoolProvider
+	db PGPool
 }
 
 func (r *postgresRepository) txAwareQueries(
 	ctx context.Context,
 ) *pgquery.Queries {
-	if tx, ok := TxFromCtx(ctx); ok {
+	if tx, ok := TxFromContext(ctx); ok {
 		return r.queries().WithTx(tx)
 	}
 
@@ -24,30 +24,24 @@ func (r *postgresRepository) txAwareQueries(
 }
 
 func (r *postgresRepository) queries() *pgquery.Queries {
-	return pgquery.New(r.pool())
+	return pgquery.New(r.db)
 }
 
-func (r *postgresRepository) pool() *pgxpool.Pool {
-	return r.db.Get()
-}
-
-func newRepository(db PoolProvider) postgresRepository {
+func newRepository(db PGPool) postgresRepository {
 	return postgresRepository{
 		db: db,
 	}
 }
 
-type PoolProvider interface {
-	Get() *pgxpool.Pool
-}
+type PGPool = *pgxpool.Pool
 
 type txKey struct{}
 
-func WithTx(ctx context.Context, tx pgx.Tx) context.Context {
+func TxContext(ctx context.Context, tx pgx.Tx) context.Context {
 	return context.WithValue(ctx, txKey{}, tx)
 }
 
-func TxFromCtx(ctx context.Context) (pgx.Tx, bool) {
+func TxFromContext(ctx context.Context) (pgx.Tx, bool) {
 	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
 	return tx, ok
 }

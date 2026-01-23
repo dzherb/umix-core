@@ -18,15 +18,12 @@ type Config struct {
 }
 
 type App struct {
-	log *slog.Logger
-
-	cfg Config
-
+	log     *slog.Logger
+	cfg     Config
 	fatalCh chan error
 
-	startQueue  []Starter
-	reloadQueue []Reloadable
-	stopQueue   []Stopper
+	startQueue []Starter
+	stopQueue  []Stopper
 }
 
 func New(log *slog.Logger) *App {
@@ -38,12 +35,6 @@ func New(log *slog.Logger) *App {
 
 func (a *App) RegisterStartQueue(startQueue ...Starter) {
 	a.startQueue = startQueue
-
-	for _, starter := range startQueue {
-		if r, ok := starter.(Reloadable); ok {
-			a.reloadQueue = append(a.reloadQueue, r)
-		}
-	}
 }
 
 func (a *App) RegisterStopQueue(stopQueue ...Stopper) {
@@ -52,7 +43,7 @@ func (a *App) RegisterStopQueue(stopQueue ...Stopper) {
 
 func (a *App) Run(
 	ctx context.Context,
-	cfgCh <-chan *koanf.Koanf,
+	cfg *koanf.Koanf,
 ) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -69,8 +60,6 @@ func (a *App) Run(
 			err = fmt.Errorf("panic recovered: %v\n%s", r, stack)
 		}
 	}()
-
-	cfg := <-cfgCh
 
 	a.cfg, err = appConfig(cfg)
 	if err != nil {
@@ -90,21 +79,12 @@ func (a *App) Run(
 
 		case err := <-a.fatalCh:
 			a.log.Error(
-				"received fatal error from a component",
+				"received a fatal error from a component",
 				slog.String("error", err.Error()),
 			)
 			_ = a.stop()
 
 			return err
-
-		case cfg, ok := <-cfgCh:
-			if !ok {
-				a.log.Warn("config channel unexpectedly closed")
-
-				return a.stop()
-			}
-
-			a.reload(cfg)
 		}
 	}
 }
@@ -137,29 +117,6 @@ func (a *App) start(ctx context.Context, cfg *koanf.Koanf) error {
 	}
 
 	return nil
-}
-
-func (a *App) reload(cfg *koanf.Koanf) {
-	appCfg, err := appConfig(cfg)
-	if err != nil {
-		a.log.Error(
-			"error parsing new app config",
-			slog.String("error", err.Error()),
-		)
-	} else {
-		a.cfg = appCfg
-	}
-
-	ctx := contextWithApp(context.Background(), a)
-
-	for _, r := range a.reloadQueue {
-		if err := r.Reload(ctx, cfg); err != nil {
-			a.log.Error(
-				"error reloading a component",
-				slog.String("error", err.Error()),
-			)
-		}
-	}
 }
 
 func (a *App) stop() error {
@@ -199,7 +156,7 @@ func PropagateFatalError(ctx context.Context, err error) {
 	}
 }
 
-func CurrentInstance(ctx context.Context) string {
+func Instance(ctx context.Context) string {
 	app, ok := ctx.Value(appCtxKey{}).(*App)
 	if ok {
 		return app.cfg.Instance

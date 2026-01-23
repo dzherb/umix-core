@@ -7,21 +7,19 @@ import (
 	stdhttp "net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/tracelog"
 	"github.com/knadh/koanf/v2"
 
 	"umix/internal/infra/logger"
+	minioInfra "umix/internal/infra/minio"
 	"umix/internal/infra/postgres"
+	"umix/internal/repository"
+	"umix/internal/service/drive"
 	"umix/internal/transport/rest"
 	"umix/internal/transport/rest/handler"
 )
 
 type Starter interface {
 	Start(ctx context.Context, cfg *koanf.Koanf) error
-}
-
-type Reloadable interface {
-	Reload(ctx context.Context, cfg *koanf.Koanf) error
 }
 
 type Stopper interface {
@@ -41,13 +39,7 @@ func NewInstance() (*InstanceLifecycle, *Provider[string]) {
 }
 
 func (c *InstanceLifecycle) Start(ctx context.Context, _ *koanf.Koanf) error {
-	c.instanceProvider.Set(CurrentInstance(ctx))
-
-	return nil
-}
-
-func (c *InstanceLifecycle) Reload(ctx context.Context, _ *koanf.Koanf) error {
-	c.instanceProvider.Set(CurrentInstance(ctx))
+	c.instanceProvider.Set(Instance(ctx))
 
 	return nil
 }
@@ -80,31 +72,9 @@ func (c *LogLifecycle) Start(_ context.Context, cfg *koanf.Koanf) error {
 	return nil
 }
 
-func (c *LogLifecycle) Reload(_ context.Context, cfg *koanf.Koanf) error {
-	opt, err := loggerOptions(cfg)
-	if err != nil {
-		return err
-	}
-
-	if c.currOpt.Equals(opt) {
-		return nil
-	}
-
-	c.log.Get().Debug("applying new logger options")
-
-	logger.ApplyOptions(c.log.Get(), opt)
-
-	c.currOpt = opt
-
-	return nil
-}
-
 type DBLifecycle struct {
 	log *Provider[*slog.Logger]
 	db  *Provider[*pgxpool.Pool]
-
-	currLvl   tracelog.LogLevel
-	currPgCfg postgres.Config
 }
 
 func NewDB(
@@ -118,23 +88,6 @@ func NewDB(
 }
 
 func (c *DBLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
-	return c.build(ctx, cfg)
-}
-
-func (c *DBLifecycle) Reload(ctx context.Context, cfg *koanf.Koanf) error {
-	return c.build(ctx, cfg)
-}
-
-func (c *DBLifecycle) Stop(_ context.Context) error {
-	if c.db.IsSet() {
-		c.log.Get().Debug("closing postgres connection pool")
-		c.db.Get().Close()
-	}
-
-	return nil
-}
-
-func (c *DBLifecycle) build(ctx context.Context, cfg *koanf.Koanf) error {
 	lvl, err := postgresTraceLevel(cfg)
 	if err != nil {
 		return err
@@ -143,10 +96,6 @@ func (c *DBLifecycle) build(ctx context.Context, cfg *koanf.Koanf) error {
 	pgCfg, err := postgresConfig(cfg)
 	if err != nil {
 		return err
-	}
-
-	if c.db.IsSet() && c.currLvl == lvl && c.currPgCfg.Equals(pgCfg) {
-		return nil
 	}
 
 	tracer := postgres.NewQueryTracer(c.log.Get(), lvl)
@@ -170,8 +119,14 @@ func (c *DBLifecycle) build(ctx context.Context, cfg *koanf.Koanf) error {
 		old.Close()
 	}
 
-	c.currLvl = lvl
-	c.currPgCfg = pgCfg
+	return nil
+}
+
+func (c *DBLifecycle) Stop(_ context.Context) error {
+	if c.db.IsSet() {
+		c.log.Get().Debug("closing postgres connection pool")
+		c.db.Get().Close()
+	}
 
 	return nil
 }
@@ -180,9 +135,6 @@ type ServerLifecycle struct {
 	instance *Provider[string]
 	log      *Provider[*slog.Logger]
 	db       *Provider[*pgxpool.Pool]
-
-	currServerCfg rest.ServerConfig
-	currAPICfg    rest.APIConfig
 
 	server *rest.Server
 }
@@ -200,12 +152,19 @@ func NewServer(
 }
 
 func (c *ServerLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
-	err := c.build(cfg)
+	serverCfg, err := serverConfig(cfg)
 	if err != nil {
 		return err
 	}
 
+	apiCfg := apiConfig(cfg)
+
 	log := c.log.Get()
+
+	h := c.buildAPIHandler(log, apiCfg, c.instance.Get())
+	server := rest.NewServer(log, h, serverCfg)
+
+	c.server = server
 
 	go func() {
 		log.Info(
@@ -222,34 +181,6 @@ func (c *ServerLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 	return nil
 }
 
-func (c *ServerLifecycle) Reload(_ context.Context, cfg *koanf.Koanf) error {
-	newApiCfg := apiConfig(cfg)
-
-	newServerCfg, err := serverConfig(cfg)
-	if err != nil {
-		return err
-	}
-
-	log := c.log.Get()
-
-	if !c.currServerCfg.Equals(newServerCfg) {
-		log.Warn(
-			"http server hot reload is not supported yet, skipping new config values",
-		)
-	}
-
-	if c.currAPICfg.Equals(newApiCfg) {
-		return nil
-	}
-
-	log.Debug("swapping http server handler")
-	c.server.SwapHandler(c.buildAPIHandler(log, newApiCfg, c.instance))
-
-	c.currAPICfg = newApiCfg
-
-	return nil
-}
-
 func (c *ServerLifecycle) Stop(ctx context.Context) error {
 	if c.server != nil {
 		c.log.Get().Debug("shutting down http server")
@@ -260,35 +191,15 @@ func (c *ServerLifecycle) Stop(ctx context.Context) error {
 	return nil
 }
 
-func (c *ServerLifecycle) build(cfg *koanf.Koanf) error {
-	serverCfg, err := serverConfig(cfg)
-	if err != nil {
-		return err
-	}
-
-	apiCfg := apiConfig(cfg)
-
-	log := c.log.Get()
-
-	h := c.buildAPIHandler(log, apiCfg, c.instance)
-	server := rest.NewServer(log, h, serverCfg)
-
-	c.currServerCfg = serverCfg
-	c.currAPICfg = apiCfg
-	c.server = server
-
-	return nil
-}
-
 func (c *ServerLifecycle) buildAPIHandler(
 	log *slog.Logger,
 	cfg rest.APIConfig,
-	instance *Provider[string],
+	instance string,
 ) stdhttp.Handler {
 	return rest.RootHandler(
 		log,
-		handler.NewServerInterface(
-			handler.NewPingHandler(log, instance),
+		handler.NewAPI(
+			handler.NewPingHandler(instance),
 		),
 		cfg,
 	)

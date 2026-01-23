@@ -1,10 +1,7 @@
 package config_test
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/knadh/koanf/maps"
 	"github.com/knadh/koanf/providers/confmap"
@@ -12,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"umix/internal/infra/config"
-	"umix/internal/logger"
 )
 
 func TestSourcesPriority(t *testing.T) {
@@ -51,13 +47,9 @@ func TestSourcesPriority(t *testing.T) {
 		),
 	}
 
-	cfgUpdates, cancel, err := config.WatchFromSources(logger.Noop, s1, s2, s3)
+	cfg, err := config.LoadFromSources(s1, s2, s3)
 
 	require.NoError(t, err)
-
-	defer cancel()
-
-	cfg := <-cfgUpdates
 
 	assert.Equal(
 		t,
@@ -93,87 +85,4 @@ func TestEnvSource(t *testing.T) { //nolint:paralleltest
 	assert.Equal(t, "8", res["parent.child_key"])
 	assert.Equal(t, []string{"15", "16", "23"}, res["slice"])
 	assert.Nil(t, res["not_prefixed"])
-}
-
-func clearFile(t *testing.T, file *os.File) {
-	t.Helper()
-
-	require.NoError(t, file.Truncate(0))
-	_, err := file.Seek(0, 0)
-	require.NoError(t, err)
-}
-
-func TestConfigFileWatching(t *testing.T) {
-	t.Parallel()
-
-	tmpDir := t.TempDir()
-	fPath := filepath.Join(tmpDir, "config.yaml")
-	file, err := os.Create(fPath) //nolint:gosec
-	require.NoError(t, err)
-
-	defer func(file *os.File) {
-		assert.NoError(t, file.Close())
-	}(file)
-
-	_, err = file.WriteString(`{
-		"meta": {
-			"watch_for_config_updates": true
-		},
-		"logger": {
-			"level": "debug"
-		}
-	}`)
-
-	require.NoError(t, err)
-
-	cfgUpdates, cancel, err := config.WatchFromSources(
-		logger.Noop,
-		config.FileSource(logger.Noop, fPath),
-	)
-
-	require.NoError(t, err)
-
-	defer cancel()
-
-	cfg := <-cfgUpdates
-
-	assert.Equal(t, "debug", cfg.Get("logger.level"))
-
-	clearFile(t, file)
-	_, err = file.WriteString(`{
-		"meta": {
-			"watch_for_config_updates": true
-		},
-		"logger": {
-			"level": "warn"
-		}
-	}`)
-
-	require.NoError(t, err)
-
-	cfg = <-cfgUpdates
-
-	assert.Equal(t, "warn", cfg.Get("logger.level"))
-
-	cancel()
-
-	clearFile(t, file)
-	_, err = file.WriteString(`{
-		"meta": {
-			"watch_for_config_updates": true
-		},
-		"logger": {
-			"level": "error"
-		}
-	}`)
-
-	require.NoError(t, err)
-
-	select {
-	case _, ok := <-cfgUpdates:
-		if ok {
-			assert.FailNow(t, "should not get any updates after cancel call")
-		}
-	case <-time.After(100 * time.Millisecond):
-	}
 }

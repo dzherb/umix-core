@@ -99,14 +99,10 @@ func TestApp_StartOrder(t *testing.T) {
 	app := app.New(logger.Noop)
 	app.RegisterStartQueue(c1, c2)
 
-	cfgCh := make(chan *koanf.Koanf, 1)
-
-	cfgCh <- validCfg()
-
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	assert.NoError(t, app.Run(ctx, cfgCh))
+	assert.NoError(t, app.Run(ctx, validCfg()))
 	assert.Equal(t, []string{"c1", "c2"}, order)
 }
 
@@ -132,9 +128,6 @@ func TestApp_StopOrder(t *testing.T) {
 	app := app.New(logger.Noop)
 	app.RegisterStopQueue(c2, c1)
 
-	cfgCh := make(chan *koanf.Koanf, 1)
-	cfgCh <- validCfg()
-
 	ctx, cancel := context.WithCancel(context.Background())
 
 	go func() {
@@ -142,42 +135,8 @@ func TestApp_StopOrder(t *testing.T) {
 		cancel()
 	}()
 
-	assert.NoError(t, app.Run(ctx, cfgCh))
+	assert.NoError(t, app.Run(ctx, validCfg()))
 	assert.Equal(t, []string{"c2", "c1"}, order)
-}
-
-func TestApp_Reload(t *testing.T) {
-	t.Parallel()
-
-	var reloads int
-
-	r := &mockComponent{
-		reloadFn: func(ctx context.Context, _ *koanf.Koanf) error {
-			reloads++
-			return nil
-		},
-	}
-
-	nr := &mockComponent{}
-
-	app := app.New(logger.Noop)
-	app.RegisterStartQueue(r, nr)
-
-	cfgCh := make(chan *koanf.Koanf, 2)
-
-	cfgCh <- validCfg()
-
-	cfgCh <- validCfg()
-
-	ctx, cancel := context.WithCancel(context.Background())
-
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		cancel()
-	}()
-
-	assert.NoError(t, app.Run(ctx, cfgCh))
-	assert.Equal(t, 1, reloads)
 }
 
 func TestApp_PanicRecovered(t *testing.T) {
@@ -199,11 +158,7 @@ func TestApp_PanicRecovered(t *testing.T) {
 	app.RegisterStartQueue(c)
 	app.RegisterStopQueue(c)
 
-	cfgCh := make(chan *koanf.Koanf, 1)
-
-	cfgCh <- validCfg()
-
-	err := app.Run(context.Background(), cfgCh)
+	err := app.Run(context.Background(), validCfg())
 
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "boom")
@@ -237,11 +192,6 @@ func TestApp_StartupTimeout(t *testing.T) {
 	app.RegisterStartQueue(blocking)
 	app.RegisterStopQueue(blocking)
 
-	cfgCh := make(chan *koanf.Koanf, 1)
-	cfgCh <- validCfg(map[string]any{
-		"app.startup_timeout": "50ms",
-	})
-
 	start := time.Now()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -251,7 +201,11 @@ func TestApp_StartupTimeout(t *testing.T) {
 		cancel()
 	}()
 
-	assert.ErrorIs(t, app.Run(ctx, cfgCh), context.DeadlineExceeded)
+	cfg := validCfg(map[string]any{
+		"app.startup_timeout": "50ms",
+	})
+
+	assert.ErrorIs(t, app.Run(ctx, cfg), context.DeadlineExceeded)
 	assert.Less(t, time.Since(start), 200*time.Millisecond)
 	assert.True(t, started)
 	assert.True(t, stopped)
@@ -270,8 +224,7 @@ func TestApp_ShutdownTimeout(t *testing.T) {
 	app := app.New(logger.Noop)
 	app.RegisterStopQueue(c)
 
-	cfgCh := make(chan *koanf.Koanf, 1)
-	cfgCh <- validCfg(map[string]any{
+	cfg := validCfg(map[string]any{
 		"app.shutdown_timeout": "50ms",
 	})
 
@@ -284,7 +237,7 @@ func TestApp_ShutdownTimeout(t *testing.T) {
 
 	start := time.Now()
 
-	assert.ErrorIs(t, app.Run(ctx, cfgCh), context.DeadlineExceeded)
+	assert.ErrorIs(t, app.Run(ctx, cfg), context.DeadlineExceeded)
 	assert.Less(t, time.Since(start), 100*time.Millisecond)
 }
 
@@ -312,9 +265,6 @@ func TestApp_FatalErrorStopsApplication(t *testing.T) {
 
 	application := app.New(logger.Noop)
 
-	cfgCh := make(chan *koanf.Koanf, 1)
-	cfgCh <- validCfg()
-
 	application.RegisterStartQueue(component)
 	application.RegisterStopQueue(component)
 
@@ -322,7 +272,7 @@ func TestApp_FatalErrorStopsApplication(t *testing.T) {
 
 	defer cancel()
 
-	err := application.Run(ctx, cfgCh)
+	err := application.Run(ctx, validCfg())
 
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, fatalErr)

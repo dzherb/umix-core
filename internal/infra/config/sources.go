@@ -1,7 +1,6 @@
 package config
 
 import (
-	"log/slog"
 	"strings"
 
 	"github.com/knadh/koanf/parsers/json"
@@ -15,26 +14,6 @@ type Source struct {
 	Name     string
 	Provider koanf.Provider
 	Parser   koanf.Parser
-
-	// source can be watched for changes
-	SubscribeFn   func(func()) error
-	UnsubscribeFn func() error
-}
-
-func (l *Source) Subscribe(cb func()) error {
-	if l.SubscribeFn != nil {
-		return l.SubscribeFn(cb)
-	}
-
-	return nil
-}
-
-func (l *Source) Unsubscribe() error {
-	if l.UnsubscribeFn != nil {
-		return l.UnsubscribeFn()
-	}
-
-	return nil
 }
 
 const KeysDelimiter = "."
@@ -46,7 +25,7 @@ var DefaultsSource = func() *Source {
 	}
 }
 
-func FileSource(log *slog.Logger, path string) *Source {
+func FileSource(path string) *Source {
 	if path == "" {
 		return nil
 	}
@@ -57,19 +36,6 @@ func FileSource(log *slog.Logger, path string) *Source {
 		Name:     "file",
 		Provider: provider,
 		Parser:   json.Parser(),
-		SubscribeFn: func(updateCfg func()) error {
-			return provider.Watch(func(_ any, err error) {
-				if err != nil {
-					log.Error("error watching config file", "error", err)
-					return
-				}
-
-				log.Info("config file changed")
-
-				updateCfg()
-			})
-		},
-		UnsubscribeFn: provider.Unwatch,
 	}
 }
 

@@ -9,17 +9,17 @@ import (
 	"umix/internal/repository/query/gen"
 )
 
-type UserRepository struct {
+type UsersRepository struct {
 	postgresRepository
 }
 
-func NewUserRepository(db PoolProvider) *UserRepository {
-	return &UserRepository{
+func NewUsersRepository(db PGPool) *UsersRepository {
+	return &UsersRepository{
 		newRepository(db),
 	}
 }
 
-func (r *UserRepository) CreateUser(ctx context.Context) (*model.User, error) {
+func (r *UsersRepository) CreateUser(ctx context.Context) (*model.User, error) {
 	q := r.txAwareQueries(ctx)
 
 	user, err := q.CreateUser(ctx)
@@ -30,7 +30,7 @@ func (r *UserRepository) CreateUser(ctx context.Context) (*model.User, error) {
 	return mapUser(&user), nil
 }
 
-func (r *UserRepository) FindUserByID(
+func (r *UsersRepository) FindUserByID(
 	ctx context.Context,
 	id uuid.UUID,
 ) (*model.User, error) {

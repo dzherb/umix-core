@@ -8,6 +8,7 @@ import (
 	"github.com/knadh/koanf/v2"
 
 	"umix/internal/infra/logger"
+	"umix/internal/infra/minio"
 	"umix/internal/infra/postgres"
 	"umix/internal/transport/rest"
 )
