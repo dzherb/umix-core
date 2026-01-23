@@ -31,11 +31,12 @@ func Run(cfgPath string) error {
 	instanceLifecycle, instanceProvider := NewInstance()
 	logLifecycle, logProvider := NewLog(log)
 	dbLifecycle, dbProvider := NewDB(logProvider)
-	driveLifecycle, _ := NewDrive(logProvider, dbProvider)
+	driveLifecycle, driveProvider := NewDrive(logProvider, dbProvider)
 	serverLifecycle := NewServer(
 		instanceProvider,
 		logProvider,
 		dbProvider,
+		driveProvider,
 	)
 
 	app := New(log)

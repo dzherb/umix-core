@@ -22,7 +22,7 @@ func NewS3Client(client *minio.Client) *S3Client {
 
 func (c *S3Client) Presign(
 	ctx context.Context,
-	method, bucketName, objectName string,
+	method, bucket, key string,
 	expires time.Duration,
 	reqParams url.Values,
 	extraHeaders http.Header,
@@ -30,8 +30,8 @@ func (c *S3Client) Presign(
 	return c.client.PresignHeader(
 		ctx,
 		method,
-		bucketName,
-		objectName,
+		bucket,
+		key,
 		expires,
 		reqParams,
 		extraHeaders,

@@ -53,7 +53,7 @@ func (suite *APITestSuite) TestPing() {
 	w, r := suite.RecorderAndRequest(http.MethodGet, "/ping", nil)
 
 	h := api.HandlerWithOptions(
-		handler.NewAPI(ping),
+		handler.NewAPI(ping, nil),
 		api.Options{
 			RequestErrorHandlerFunc:  api.RequestErrorHandler,
 			ResponseErrorHandlerFunc: api.ResponseErrorHandler,

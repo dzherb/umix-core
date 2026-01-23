@@ -14,8 +14,10 @@ var _ api.HandlerInterface = new(API)
 
 func NewAPI(
 	ping *PingHandler,
+	media *MediaHandler,
 ) *API {
 	return &API{
-		PingHandler: ping,
+		PingHandler:  ping,
+		MediaHandler: media,
 	}
 }

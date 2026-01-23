@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -24,6 +23,13 @@ var (
 	ErrFileNotUploaded      = errors.New("file not uploaded")
 	ErrUploadContractBroken = errors.New("upload contract broken")
 	ErrUploadNotFound       = errors.New("upload not found")
+)
+
+// Currently supported media types.
+const (
+	MimeTypeImageJpeg = "image/jpeg"
+	MimeTypeImagePng  = "image/png"
+	MimeTypeImageWebp = "image/webp"
 )
 
 type Drive struct {
@@ -103,7 +109,7 @@ func (d *Drive) InitMediaUpload( //nolint:funlen
 	headers := http.Header{}
 	// Content-Type is not validated by MinIO
 	// and is stored as provided by the client,
-	// so it is verified explicitly during the finalize step.
+	// so it should be verified explicitly during the finalize step.
 	headers.Set("Content-Type", params.MimeType)
 	headers.Set("Content-Length", strconv.FormatInt(params.SizeBytes, 10))
 	// Ideally, the upload link should be single-use to avoid overwrites.
@@ -155,7 +161,7 @@ type FinalizeMediaUploadParams struct {
 	UserID   uuid.UUID
 }
 
-func (d *Drive) FinalizeMediaUpload( //nolint:funlen
+func (d *Drive) FinalizeMediaUpload(
 	ctx context.Context,
 	params FinalizeMediaUploadParams,
 ) (*model.MediaFile, error) {
@@ -182,29 +188,19 @@ func (d *Drive) FinalizeMediaUpload( //nolint:funlen
 	)
 	if err != nil {
 		if errors.Is(err, repository.ErrMediaFileNotFound) {
-			return nil, errors.Join(ErrUploadNotFound, err)
+			return nil, ErrUploadNotFound
 		}
 
 		return nil, err
 	}
 
-	mimeType, err := d.determineS3ObjectMimeType(
-		ctx,
-		mediaFileObjectKey(media),
-	)
+	err = d.validateUpload(ctx, media)
 	if err != nil {
 		if isS3NotFoundErr(err) {
-			return nil, errors.Join(ErrFileNotUploaded, err)
+			return nil, ErrFileNotUploaded
 		}
 
 		return nil, err
-	}
-
-	if mimeType != media.MimeType {
-		return nil, fmt.Errorf(
-			"%w: expected %s mime type, actual is %s",
-			ErrUploadContractBroken, media.MimeType, mimeType,
-		)
 	}
 
 	media, err = d.mediaFilesRepo.UpdateStatus(
@@ -228,40 +224,29 @@ func (d *Drive) FinalizeMediaUpload( //nolint:funlen
 	return media, nil
 }
 
-func (d *Drive) MediaPublicURL(media *model.MediaFile) string {
-	return "/" + mediaFileObjectKey(media)
-}
-
-// Determine the MIME type using at most the first 512 bytes.
-// Intended as a lightweight sanity check; not a security guarantee.
-func (d *Drive) determineS3ObjectMimeType(
+// validateUpload reads a small leading chunk of the uploaded object
+// and runs all upload validators against this data.
+func (d *Drive) validateUpload(
 	ctx context.Context,
-	objectKey string,
-) (string, error) {
-	const readBytes = 512
+	media *model.MediaFile,
+) error {
+	const maxReadBytes = 512
 
-	reader, err := d.s3Client.ObjectRange(
+	object, err := d.s3Client.ObjectRange(
 		ctx,
 		mediaFilesBucketName,
-		objectKey,
-		0, readBytes-1,
+		mediaFileObjectKey(media),
+		0, maxReadBytes-1,
 	)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	defer func() {
-		_ = reader.Close()
+		_ = object.Close()
 	}()
 
-	buf := make([]byte, readBytes)
-
-	n, err := reader.Read(buf)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return "", err
-	}
-
-	return http.DetectContentType(buf[:n]), nil
+	return validateMimeType(object, media.MimeType)
 }
 
 func isS3NotFoundErr(err error) bool {
@@ -269,13 +254,6 @@ func isS3NotFoundErr(err error) bool {
 
 	return errors.As(err, &minioErr) && minioErr.Code == minio.NoSuchKey
 }
-
-// Currently supported media types.
-const (
-	MimeTypeImageJpeg = "image/jpeg"
-	MimeTypeImagePng  = "image/png"
-	MimeTypeImageWebp = "image/webp"
-)
 
 var mimeTypeToExtension = map[string]string{
 	MimeTypeImageJpeg: ".jpg",

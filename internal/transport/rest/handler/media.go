@@ -14,8 +14,13 @@ import (
 )
 
 type MediaHandler struct {
-	log          *slog.Logger
 	driveService *drive.Drive
+}
+
+func NewMediaHandler(driveService *drive.Drive) *MediaHandler {
+	return &MediaHandler{
+		driveService: driveService,
+	}
 }
 
 func (h *MediaHandler) InitMediaUpload(
@@ -23,7 +28,7 @@ func (h *MediaHandler) InitMediaUpload(
 	r *http.Request,
 	request api.InitMediaUploadRequestObject,
 ) (api.InitMediaUploadResponseObject, error) {
-	userID := uuid.UUID{} // todo set after auth implementation
+	userID := uuid.Nil // todo set after auth implementation
 
 	upload, err := h.driveService.InitMediaUpload(
 		r.Context(),
@@ -35,7 +40,7 @@ func (h *MediaHandler) InitMediaUpload(
 		},
 	)
 	if err != nil {
-		logger.FromContext(r.Context(), h.log).Error(
+		logger.FromContext(r.Context(), logger.Noop).Error(
 			"error calling drive service on InitMediaUpload request",
 			slog.String("error", err.Error()),
 		)
@@ -64,7 +69,7 @@ func (h *MediaHandler) FinalizeMediaUpload(
 	r *http.Request,
 	request api.FinalizeMediaUploadRequestObject,
 ) (api.FinalizeMediaUploadResponseObject, error) {
-	userID := uuid.UUID{} // todo set after auth implementation
+	userID := uuid.Nil // todo set after auth implementation
 
 	media, err := h.driveService.
 		FinalizeMediaUpload(
@@ -92,7 +97,7 @@ func (h *MediaHandler) FinalizeMediaUpload(
 		}
 
 		if errors.Is(err, drive.ErrUploadContractBroken) {
-			logger.FromContext(r.Context(), h.log).Warn(
+			logger.FromContext(r.Context(), logger.Noop).Warn(
 				"client's broken the media upload contract",
 				slog.String("error", err.Error()),
 				slog.String("user_id", userID.String()),
@@ -106,7 +111,7 @@ func (h *MediaHandler) FinalizeMediaUpload(
 			)
 		}
 
-		logger.FromContext(r.Context(), h.log).Error(
+		logger.FromContext(r.Context(), logger.Noop).Error(
 			"unexpected error calling drive service on FinalizeMediaUpload request",
 			slog.String("error", err.Error()),
 		)

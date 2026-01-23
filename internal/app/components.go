@@ -127,9 +127,10 @@ func (c *DBLifecycle) Stop(_ context.Context) error {
 }
 
 type ServerLifecycle struct {
-	instance *Provider[string]
-	log      *Provider[*slog.Logger]
-	db       *Provider[*pgxpool.Pool]
+	instance     *Provider[string]
+	log          *Provider[*slog.Logger]
+	db           *Provider[*pgxpool.Pool]
+	driveService *Provider[*drive.Drive]
 
 	server *rest.Server
 }
@@ -138,11 +139,13 @@ func NewServer(
 	instance *Provider[string],
 	log *Provider[*slog.Logger],
 	db *Provider[*pgxpool.Pool],
+	driveService *Provider[*drive.Drive],
 ) *ServerLifecycle {
 	return &ServerLifecycle{
-		instance: instance,
-		log:      log,
-		db:       db,
+		instance:     instance,
+		log:          log,
+		db:           db,
+		driveService: driveService,
 	}
 }
 
@@ -156,7 +159,13 @@ func (c *ServerLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 
 	log := c.log.Get()
 
-	h := c.buildAPIHandler(log, apiCfg, c.instance.Get())
+	h := c.buildAPIHandler(
+		log,
+		apiCfg,
+		c.instance.Get(),
+		c.driveService.Get(),
+	)
+
 	server := rest.NewServer(log, h, serverCfg)
 
 	c.server = server
@@ -190,11 +199,13 @@ func (c *ServerLifecycle) buildAPIHandler(
 	log *slog.Logger,
 	cfg rest.APIConfig,
 	instance string,
+	driveService *drive.Drive,
 ) stdhttp.Handler {
 	return rest.RootHandler(
 		log,
 		handler.NewAPI(
 			handler.NewPingHandler(instance),
+			handler.NewMediaHandler(driveService),
 		),
 		cfg,
 	)
