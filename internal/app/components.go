@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	stdhttp "net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/knadh/koanf/v2"
 
-	"umix/internal/infra/logger"
+	loggerInfra "umix/internal/infra/logger"
 	minioInfra "umix/internal/infra/minio"
-	"umix/internal/infra/postgres"
+	postgresInfra "umix/internal/infra/postgres"
+	"umix/internal/job"
 	"umix/internal/repository"
 	"umix/internal/service/drive"
 	"umix/internal/transport/rest"
@@ -27,19 +27,19 @@ type Stopper interface {
 }
 
 type InstanceLifecycle struct {
-	instanceProvider *Provider[string]
+	instance *Provider[string]
 }
 
 func NewInstance() (*InstanceLifecycle, *Provider[string]) {
-	instanceProvider := &Provider[string]{}
+	instance := &Provider[string]{}
 
 	return &InstanceLifecycle{
-		instanceProvider: instanceProvider,
-	}, instanceProvider
+		instance: instance,
+	}, instance
 }
 
 func (c *InstanceLifecycle) Start(ctx context.Context, _ *koanf.Koanf) error {
-	c.instanceProvider.Set(Instance(ctx))
+	c.instance.Set(Instance(ctx))
 
 	return nil
 }
@@ -47,16 +47,16 @@ func (c *InstanceLifecycle) Start(ctx context.Context, _ *koanf.Koanf) error {
 type LogLifecycle struct {
 	log *Provider[*slog.Logger]
 
-	currOpt logger.Options
+	currOpt loggerInfra.Options
 }
 
 func NewLog(log *slog.Logger) (*LogLifecycle, *Provider[*slog.Logger]) {
-	logProvider := &Provider[*slog.Logger]{}
-	logProvider.Set(log)
+	l := &Provider[*slog.Logger]{}
+	l.Set(log)
 
 	return &LogLifecycle{
-		log: logProvider,
-	}, logProvider
+		log: l,
+	}, l
 }
 
 func (c *LogLifecycle) Start(_ context.Context, cfg *koanf.Koanf) error {
@@ -65,7 +65,7 @@ func (c *LogLifecycle) Start(_ context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	logger.ApplyOptions(c.log.Get(), opt)
+	loggerInfra.ApplyOptions(c.log.Get(), opt)
 
 	c.currOpt = opt
 
@@ -80,11 +80,11 @@ type DBLifecycle struct {
 func NewDB(
 	log *Provider[*slog.Logger],
 ) (*DBLifecycle, *Provider[*pgxpool.Pool]) {
-	dbProvider := &Provider[*pgxpool.Pool]{}
+	db := &Provider[*pgxpool.Pool]{}
 
 	return &DBLifecycle{
-		log: log, db: dbProvider,
-	}, dbProvider
+		log: log, db: db,
+	}, db
 }
 
 func (c *DBLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
@@ -98,9 +98,9 @@ func (c *DBLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	tracer := postgres.NewQueryTracer(c.log.Get(), lvl)
+	tracer := postgresInfra.NewQueryTracer(c.log.Get(), lvl)
 
-	pool, err := postgres.NewPool(ctx, pgCfg, tracer)
+	pool, err := postgresInfra.NewPool(ctx, pgCfg, tracer)
 	if err != nil {
 		return fmt.Errorf(
 			"failed to create a postgres connection pool: %w",
@@ -113,6 +113,8 @@ func (c *DBLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 
 		return err
 	}
+
+	c.db.Set(pool)
 
 	return nil
 }
@@ -159,11 +161,13 @@ func (c *ServerLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 
 	log := c.log.Get()
 
-	h := c.buildAPIHandler(
+	h := rest.RootHandler(
 		log,
+		handler.NewAPI(
+			handler.NewPingHandler(c.instance.Get()),
+			handler.NewMediaHandler(c.driveService.Get()),
+		),
 		apiCfg,
-		c.instance.Get(),
-		c.driveService.Get(),
 	)
 
 	server := rest.NewServer(log, h, serverCfg)
@@ -195,39 +199,23 @@ func (c *ServerLifecycle) Stop(ctx context.Context) error {
 	return nil
 }
 
-func (c *ServerLifecycle) buildAPIHandler(
-	log *slog.Logger,
-	cfg rest.APIConfig,
-	instance string,
-	driveService *drive.Drive,
-) stdhttp.Handler {
-	return rest.RootHandler(
-		log,
-		handler.NewAPI(
-			handler.NewPingHandler(instance),
-			handler.NewMediaHandler(driveService),
-		),
-		cfg,
-	)
-}
-
 type DriveLifecycle struct {
-	log           *Provider[*slog.Logger]
-	db            *Provider[*pgxpool.Pool]
-	driveProvider *Provider[*drive.Drive]
+	log   *Provider[*slog.Logger]
+	db    *Provider[*pgxpool.Pool]
+	drive *Provider[*drive.Drive]
 }
 
 func NewDrive(
 	log *Provider[*slog.Logger],
 	db *Provider[*pgxpool.Pool],
 ) (*DriveLifecycle, *Provider[*drive.Drive]) {
-	driveProvider := &Provider[*drive.Drive]{}
+	d := &Provider[*drive.Drive]{}
 
 	return &DriveLifecycle{
-		log:           log,
-		db:            db,
-		driveProvider: driveProvider,
-	}, driveProvider
+		log:   log,
+		db:    db,
+		drive: d,
+	}, d
 }
 
 func (c *DriveLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
@@ -247,7 +235,7 @@ func (c *DriveLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 
 	db := c.db.Get()
 
-	c.driveProvider.Set(
+	c.drive.Set(
 		drive.New(
 			c.log.Get(),
 			drive.NewS3Client(minioClient),
@@ -255,6 +243,120 @@ func (c *DriveLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 			repository.NewMediaFilesRepository(db),
 		),
 	)
+
+	return nil
+}
+
+type WorkerPoolJobBackendLifecycle struct {
+	log     *Provider[*slog.Logger]
+	backend *Provider[job.Backend]
+}
+
+type WorkerPoolJobExecutorLifecycle struct {
+	backend *Provider[job.Backend]
+}
+
+func NewWorkerPoolJobBackend(
+	log *Provider[*slog.Logger],
+) (
+	*WorkerPoolJobBackendLifecycle,
+	*WorkerPoolJobExecutorLifecycle,
+	*Provider[job.Backend],
+) {
+	backend := &Provider[job.Backend]{}
+
+	backendLifecycle := &WorkerPoolJobBackendLifecycle{
+		log:     log,
+		backend: backend,
+	}
+
+	jobExecutorLifecycle := &WorkerPoolJobExecutorLifecycle{
+		backend: backend,
+	}
+
+	return backendLifecycle, jobExecutorLifecycle, backend
+}
+
+func (c *WorkerPoolJobBackendLifecycle) Start(
+	_ context.Context,
+	_ *koanf.Koanf,
+) error {
+	const (
+		workers   = 10
+		queueSize = 500
+	)
+
+	backend := job.NewWorkerPoolBackend(c.log.Get(), workers, queueSize)
+
+	c.backend.Set(backend)
+
+	return nil
+}
+
+func (c *WorkerPoolJobBackendLifecycle) Stop(ctx context.Context) error {
+	if c.backend.IsSet() {
+		c.log.Get().Debug("shutting down worker pool job backend")
+
+		c.backend.Get().(*job.WorkerPoolBackend).Stop(ctx)
+	}
+
+	return nil
+}
+
+func (c *WorkerPoolJobExecutorLifecycle) Start(
+	_ context.Context,
+	_ *koanf.Koanf,
+) error {
+	c.backend.Get().(*job.WorkerPoolBackend).Start()
+
+	return nil
+}
+
+type JobDispatcherLifecycle struct {
+	log     *Provider[*slog.Logger]
+	backend *Provider[job.Backend]
+
+	dispatcher *Provider[*job.Dispatcher]
+}
+
+func NewJobDispatcher(
+	log *Provider[*slog.Logger],
+	backend *Provider[job.Backend],
+) (*JobDispatcherLifecycle, *Provider[*job.Dispatcher]) {
+	dispatcher := &Provider[*job.Dispatcher]{}
+
+	return &JobDispatcherLifecycle{
+		log:        log,
+		backend:    backend,
+		dispatcher: dispatcher,
+	}, dispatcher
+}
+
+func (c *JobDispatcherLifecycle) Start(
+	ctx context.Context,
+	_ *koanf.Koanf,
+) error {
+	dispatcher := job.NewDispatcher(c.log.Get(), c.backend.Get())
+
+	err := job.RegisterJobHandler(
+		ctx,
+		dispatcher,
+		job.PingJobHandler,
+	)
+	if err != nil {
+		return err
+	}
+
+	err = dispatcher.Enqueue(
+		ctx,
+		job.NewPingJob(),
+		job.EnqueueOptions{},
+	)
+	if err != nil {
+		return err
+	}
+
+	c.dispatcher.Set(dispatcher)
 
 	return nil
 }

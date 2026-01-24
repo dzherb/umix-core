@@ -42,12 +42,26 @@ func TestLoggerCtx(t *testing.T) {
 	assert.Equal(t, "info from fallbackLog", h2.Records()[0].Message)
 }
 
+func TestNilLoggerCtx(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	ctx = logger.ContextWithLogger(ctx, nil)
+
+	assert.NotPanics(t, func() {
+		logger.FromContext(ctx, logger.Noop).Info("should not panic")
+	})
+}
+
 func TestNoop(t *testing.T) {
 	t.Parallel()
 
-	logger.Noop.Info("should not panic")
-	logger.Noop.With("arg1", "val1").Info("should not panic")
-	logger.Noop.WithGroup("group").Info("should not panic")
+	assert.NotPanics(t, func() {
+		logger.Noop.Info("should not panic")
+		logger.Noop.With("arg1", "val1").Info("should not panic")
+		logger.Noop.WithGroup("group").Info("should not panic")
+	})
 
 	assert.False(t, logger.Noop.Enabled(context.Background(), slog.LevelError))
 }
@@ -56,9 +70,6 @@ func TestTrace(t *testing.T) {
 	t.Parallel()
 
 	traceID := logger.NewTraceID()
-
-	_, err := uuid.Parse(traceID)
-	assert.NoError(t, err)
 
 	ctxWithTrace := logger.ContextWithTraceID(context.Background(), traceID)
 
@@ -70,5 +81,5 @@ func TestTrace(t *testing.T) {
 
 	assert.Equal(t, traceID, logger.TraceIDFromCtx(wrappedCtx))
 
-	assert.Equal(t, "", logger.TraceIDFromCtx(context.Background()))
+	assert.Equal(t, uuid.Nil, logger.TraceIDFromCtx(context.Background()))
 }

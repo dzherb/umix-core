@@ -8,8 +8,6 @@ import (
 	"umix/internal/logger"
 )
 
-const TraceIDLogKey = "trace_id"
-
 func LoggerWithTraceIDCtx(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -22,7 +20,7 @@ func LoggerWithTraceIDCtx(log *slog.Logger) func(http.Handler) http.Handler {
 
 			ctx = logger.ContextWithLogger(
 				ctx,
-				log.With(slog.String(TraceIDLogKey, traceID)),
+				log.With(slog.String(logger.TraceIDLogKey, traceID.String())),
 			)
 
 			next.ServeHTTP(w, r.WithContext(ctx))

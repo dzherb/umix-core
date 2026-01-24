@@ -31,7 +31,7 @@ func TestLoggerWithTraceIDCtx(t *testing.T) {
 		traceIDKeysCount := 0
 
 		h.Records()[calls].Attrs(func(attr slog.Attr) bool {
-			if attr.Key == middleware.TraceIDLogKey {
+			if attr.Key == logger.TraceIDLogKey {
 				assert.Equal(t, traceID, attr.Value.String())
 
 				traceIDKeysCount++

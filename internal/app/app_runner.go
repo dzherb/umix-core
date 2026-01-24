@@ -32,6 +32,16 @@ func Run(cfgPath string) error {
 	logLifecycle, logProvider := NewLog(log)
 	dbLifecycle, dbProvider := NewDB(logProvider)
 	driveLifecycle, driveProvider := NewDrive(logProvider, dbProvider)
+
+	jobBackendLifecycle, jobExecutorLifecycle, JobBackendProvider :=
+		NewWorkerPoolJobBackend(
+			logProvider,
+		)
+	jobDispatcherLifecycle, _ := NewJobDispatcher(
+		logProvider,
+		JobBackendProvider,
+	)
+
 	serverLifecycle := NewServer(
 		instanceProvider,
 		logProvider,
@@ -46,11 +56,16 @@ func Run(cfgPath string) error {
 		logLifecycle,
 		dbLifecycle,
 		driveLifecycle,
+		jobBackendLifecycle,
+		jobDispatcherLifecycle,
+		// for now handle all the jobs within the same instance
+		jobExecutorLifecycle,
 		serverLifecycle,
 	)
 
 	app.RegisterStopQueue(
 		serverLifecycle,
+		jobBackendLifecycle,
 		dbLifecycle,
 	)
 
