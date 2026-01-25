@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"umix/internal/logger"
 	"umix/internal/service/drive"
 	"umix/internal/transport/rest/api"
 )
@@ -47,7 +48,7 @@ func (h *MediaHandler) InitMediaUpload(
 		h.log.ErrorContext(
 			r.Context(),
 			"error calling drive service on InitMediaUpload request",
-			slog.String("error", err.Error()),
+			logger.ErrorAttr(err),
 		)
 
 		return nil, api.DefaultInternalError
@@ -105,7 +106,7 @@ func (h *MediaHandler) FinalizeMediaUpload(
 			h.log.WarnContext(
 				r.Context(),
 				"client's broken the media upload contract",
-				slog.String("error", err.Error()),
+				logger.ErrorAttr(err),
 				slog.String("user_id", userID.String()),
 				slog.String("upload_id", request.UploadID.String()),
 			)
@@ -120,7 +121,7 @@ func (h *MediaHandler) FinalizeMediaUpload(
 		h.log.ErrorContext(
 			r.Context(),
 			"unexpected error calling drive service on FinalizeMediaUpload request",
-			slog.String("error", err.Error()),
+			logger.ErrorAttr(err),
 		)
 
 		return nil, api.DefaultInternalError

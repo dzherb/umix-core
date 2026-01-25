@@ -98,7 +98,7 @@ func RegisterJobHandler[T Job](
 				log.ErrorContext(
 					ctxWithTraceID,
 					"error unmarshalling job payload",
-					slog.String("error", err.Error()),
+					logger.ErrorAttr(err),
 				)
 
 				return
@@ -112,7 +112,7 @@ func RegisterJobHandler[T Job](
 				log.ErrorContext(
 					ctxWithTraceID,
 					"error handling a job",
-					slog.String("error", err.Error()),
+					logger.ErrorAttr(err),
 				)
 			}
 		},

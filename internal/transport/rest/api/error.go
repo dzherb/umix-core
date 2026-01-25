@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"umix/internal/logger"
 )
 
 type ErrorType string
@@ -75,7 +77,7 @@ func (h *ErrorHandler) HandleRequestError(
 	h.log.WarnContext(
 		r.Context(),
 		"error handling request data",
-		slog.String("error", err.Error()),
+		logger.ErrorAttr(err),
 		slog.String("url", r.URL.String()),
 		slog.String("method", r.Method),
 	)

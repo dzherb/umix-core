@@ -14,6 +14,7 @@ import (
 	"github.com/minio/minio-go/v7"
 
 	"umix/internal/domain/model"
+	"umix/internal/logger"
 	"umix/internal/repository"
 )
 
@@ -79,7 +80,7 @@ func (d *Drive) InitMediaUpload( //nolint:funlen
 			d.log.ErrorContext(
 				ctx,
 				"error rolling back InitMediaUpload transaction",
-				slog.String("error", err.Error()),
+				logger.ErrorAttr(err),
 			)
 		}
 	}()
@@ -175,7 +176,7 @@ func (d *Drive) FinalizeMediaUpload(
 		if err != nil && !errors.Is(err, pgx.ErrTxClosed) {
 			d.log.ErrorContext(
 				ctx, "error rolling back FinalizeMediaUpload transaction",
-				slog.String("error", err.Error()),
+				logger.ErrorAttr(err),
 			)
 		}
 	}()

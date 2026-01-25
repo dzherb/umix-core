@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/knadh/koanf/v2"
+
+	"umix/internal/logger"
 )
 
 type Config struct {
@@ -81,7 +83,7 @@ func (a *App) Run(
 			a.log.ErrorContext(
 				ctx,
 				"received a fatal error from a component",
-				slog.String("error", err.Error()),
+				logger.ErrorAttr(err),
 			)
 			_ = a.stop()
 

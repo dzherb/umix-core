@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+
+	"umix/internal/logger"
 )
 
 func WriteResponse(
@@ -25,7 +27,7 @@ func WriteResponse(
 		log.ErrorContext(
 			r.Context(),
 			"failed to write response",
-			slog.String("error", err.Error()),
+			logger.ErrorAttr(err),
 		)
 	}
 }

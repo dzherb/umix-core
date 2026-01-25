@@ -9,6 +9,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	oapimiddleware "github.com/oapi-codegen/nethttp-middleware"
 
+	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 )
 
@@ -112,7 +113,7 @@ func validationErrorHandler( //nolint:funlen
 			r.Context(),
 			"unexpected status code from oapi validator",
 			slog.Int("status_code", opts.StatusCode),
-			slog.String("error", err.Error()),
+			logger.ErrorAttr(err),
 		)
 
 		api.WriteErrorResponse(log, w, r, api.DefaultInternalError)
