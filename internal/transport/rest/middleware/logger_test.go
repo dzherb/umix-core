@@ -32,7 +32,7 @@ func TestLoggerWithTraceIDCtx(t *testing.T) {
 
 		h.Records()[calls].Attrs(func(attr slog.Attr) bool {
 			if attr.Key == logger.TraceIDLogKey {
-				assert.Equal(t, traceID, attr.Value.String())
+				assert.Equal(t, traceID.String(), attr.Value.String())
 
 				traceIDKeysCount++
 			}
