@@ -1,0 +1,21 @@
+template: testify
+dir: "{{.InterfaceDir}}"
+filename: "mocks_test.go"
+pkgname: '{{.SrcPackageName}}_test'
+structname: '{{.Mock}}{{firstUpper .InterfaceName}}'
+formatter: gofmt
+packages:
+  umix/internal/service/drive:
+    interfaces:
+      db:
+        config:
+          structname: '{{.Mock}}DB'
+      s3Client:
+      mediaFilesRepository:
+  github.com/jackc/pgx/v5:
+    interfaces:
+      Tx:
+        config:
+          dir: internal/testkit
+          pkgname: testkit
+          filename: "mocks.go"
