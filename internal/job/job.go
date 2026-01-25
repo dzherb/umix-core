@@ -13,9 +13,3 @@ type Job interface {
 type Handler[T Job] interface {
 	Handle(ctx context.Context, payload T) error
 }
-
-type HandlerFunc[T Job] func(context.Context, T) error
-
-func (h HandlerFunc[T]) Handle(ctx context.Context, payload T) error {
-	return h(ctx, payload)
-}

@@ -12,6 +12,9 @@ packages:
           structname: '{{.Mock}}DB'
       s3Client:
       mediaFilesRepository:
+  umix/internal/job:
+    interfaces:
+      Handler:
   github.com/jackc/pgx/v5:
     interfaces:
       Tx:

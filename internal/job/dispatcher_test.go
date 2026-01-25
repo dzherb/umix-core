@@ -3,9 +3,11 @@ package job_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"testing"
 
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"umix/internal/job"
@@ -13,20 +15,20 @@ import (
 	"umix/internal/testkit"
 )
 
-type fakeBackend struct {
+type mockBackend struct {
 	handlers map[job.Key]func(context.Context, job.Message)
 	enqueued []job.Message
 }
 
-func newMockBackend() *fakeBackend {
-	return &fakeBackend{
+func newMockBackend() *mockBackend {
+	return &mockBackend{
 		handlers: make(
 			map[job.Key]func(context.Context, job.Message),
 		),
 	}
 }
 
-func (f *fakeBackend) RegisterHandler(
+func (f *mockBackend) RegisterHandler(
 	_ context.Context,
 	key job.Key,
 	handler func(context.Context, job.Message),
@@ -35,7 +37,7 @@ func (f *fakeBackend) RegisterHandler(
 	return nil
 }
 
-func (f *fakeBackend) Enqueue(
+func (f *mockBackend) Enqueue(
 	_ context.Context,
 	msg job.Message,
 ) error {
@@ -53,40 +55,27 @@ func (testJob) Key() job.Key {
 	return testJobKey
 }
 
-type testHandler struct {
-	called  bool
-	payload testJob
-}
-
-func (h *testHandler) Handle(_ context.Context, payload testJob) error {
-	h.called = true
-	h.payload = payload
-
-	return nil
-}
-
-type testPanicHandler struct {
-}
-
-func (h *testPanicHandler) Handle(_ context.Context, _ testJob) error {
-	panic("panic from testPanicHandler")
-}
-
 func TestRegisterJobHandler_HandleCalled(t *testing.T) {
 	t.Parallel()
 
 	backend := newMockBackend()
 	dispatcher := job.NewDispatcher(logger.Noop, backend)
-	handler := &testHandler{}
+	handler := NewMockHandler[testJob](t)
 
-	err := job.RegisterJobHandler(
+	jobDef := testJob{Value: "hello"}
+
+	handler.EXPECT().
+		Handle(mock.Anything, jobDef).
+		Return(nil)
+
+	err := job.RegisterJobHandler[testJob](
 		context.Background(),
 		dispatcher,
 		handler,
 	)
 	require.NoError(t, err)
 
-	payload, _ := json.Marshal(testJob{Value: "hello"})
+	payload, _ := json.Marshal(jobDef)
 
 	msg := job.Message{
 		Key:     testJobKey,
@@ -97,9 +86,6 @@ func TestRegisterJobHandler_HandleCalled(t *testing.T) {
 	require.Contains(t, backend.handlers, testJobKey)
 
 	backend.handlers[testJobKey](context.Background(), msg)
-
-	require.True(t, handler.called)
-	require.Equal(t, "hello", handler.payload.Value)
 }
 
 func TestRegisterJobHandler_InvalidPayload(t *testing.T) {
@@ -108,10 +94,9 @@ func TestRegisterJobHandler_InvalidPayload(t *testing.T) {
 	backend := newMockBackend()
 	mockLogHandler := testkit.NewSlogHandler()
 	log := slog.New(mockLogHandler)
-
 	dispatcher := job.NewDispatcher(log, backend)
 
-	handler := &testHandler{}
+	handler := NewMockHandler[testJob](t)
 
 	err := job.RegisterJobHandler[testJob](
 		context.Background(),
@@ -130,8 +115,6 @@ func TestRegisterJobHandler_InvalidPayload(t *testing.T) {
 		backend.handlers["test.job"](context.Background(), msg)
 	})
 
-	require.False(t, handler.called)
-
 	require.Equal(t, 1, len(mockLogHandler.Records()))
 	require.Equal(t, slog.LevelError, mockLogHandler.Records()[0].Level)
 	require.Contains(
@@ -145,13 +128,15 @@ func TestRegisterJobHandler_HandlerPanic(t *testing.T) {
 	t.Parallel()
 
 	backend := newMockBackend()
-
 	mockLogHandler := testkit.NewSlogHandler()
 	log := slog.New(mockLogHandler)
-
 	dispatcher := job.NewDispatcher(log, backend)
 
-	handler := &testPanicHandler{}
+	handler := NewMockHandler[testJob](t)
+
+	jobDef := testJob{Value: "hello"}
+
+	handler.EXPECT().Handle(mock.Anything, jobDef).Panic("boom")
 
 	err := job.RegisterJobHandler[testJob](
 		context.Background(),
@@ -160,7 +145,7 @@ func TestRegisterJobHandler_HandlerPanic(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	payload, _ := json.Marshal(testJob{Value: "hello"})
+	payload, _ := json.Marshal(jobDef)
 
 	msg := job.Message{
 		Key:     testJobKey,
@@ -180,7 +165,7 @@ func TestRegisterJobHandler_HandlerPanic(t *testing.T) {
 	mockLogHandler.Records()[0].Attrs(func(attr slog.Attr) bool {
 		if attr.Key == "panic" {
 			require.Equal(
-				t, "panic from testPanicHandler",
+				t, "boom",
 				attr.Value.String(),
 			)
 
@@ -193,6 +178,63 @@ func TestRegisterJobHandler_HandlerPanic(t *testing.T) {
 	})
 
 	require.True(t, panicLogged)
+}
+
+func TestRegisterJobHandler_HandlerError(t *testing.T) {
+	t.Parallel()
+
+	backend := newMockBackend()
+	mockLogHandler := testkit.NewSlogHandler()
+	log := slog.New(mockLogHandler)
+	dispatcher := job.NewDispatcher(log, backend)
+
+	jobDef := testJob{Value: "hello"}
+	handlerErr := errors.New("handler failed")
+
+	handler := NewMockHandler[testJob](t)
+
+	handler.EXPECT().
+		Handle(mock.Anything, jobDef).
+		Return(handlerErr)
+
+	err := job.RegisterJobHandler[testJob](
+		context.Background(),
+		dispatcher,
+		handler,
+	)
+	require.NoError(t, err)
+
+	payload, _ := json.Marshal(jobDef)
+
+	msg := job.Message{
+		Key:     testJobKey,
+		Payload: payload,
+		TraceID: logger.NewTraceID(),
+	}
+
+	backend.handlers["test.job"](context.Background(), msg)
+
+	require.Equal(t, 1, len(mockLogHandler.Records()))
+	require.Equal(t, slog.LevelError, mockLogHandler.Records()[0].Level)
+
+	errLogged := false
+
+	mockLogHandler.Records()[0].Attrs(func(attr slog.Attr) bool {
+		if attr.Key == "error" {
+			require.Equal(
+				t, handlerErr.Error(),
+				attr.Value.String(),
+			)
+
+			errLogged = true
+
+			return false
+		}
+
+		return true
+	})
+
+	require.True(t, errLogged)
 }
 
 func TestDispatcher_Enqueue(t *testing.T) {
@@ -255,4 +297,38 @@ func TestDispatcher_EnqueueWithNoTraceIDCtx(t *testing.T) {
 	msg := backend.enqueued[0]
 
 	require.NotEmpty(t, msg.TraceID)
+}
+
+type unserializableJob struct {
+	Value chan struct{} `json:"value"`
+}
+
+func (u *unserializableJob) Key() job.Key {
+	return "test.job"
+}
+
+func TestDispatcher_EnqueueMarshalError(t *testing.T) {
+	t.Parallel()
+
+	backend := newMockBackend()
+	dispatcher := job.NewDispatcher(logger.Noop, backend)
+
+	traceID := logger.NewTraceID()
+	ctx := logger.ContextWithTraceID(
+		context.Background(),
+		traceID,
+	)
+
+	j := &unserializableJob{Value: make(chan struct{})}
+
+	err := dispatcher.Enqueue(
+		ctx,
+		j,
+		job.EnqueueOptions{
+			Priority: 5,
+		},
+	)
+
+	require.ErrorContains(t, err, "marshal")
+	require.Len(t, backend.enqueued, 0)
 }
