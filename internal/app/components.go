@@ -26,68 +26,72 @@ type Stopper interface {
 	Stop(ctx context.Context) error
 }
 
-type InstanceLifecycle struct {
-	instance *Provider[string]
+const (
+	InstanceDependencyKey   DependencyKey = "instance"
+	LogDependencyKey        DependencyKey = "log"
+	DBDependencyKey         DependencyKey = "db"
+	DriveDependencyKey      DependencyKey = "drive"
+	WorkerPoolJobBackendKey DependencyKey = "worker_pool"
+	JobDispatcherKey        DependencyKey = "job_dispatcher"
+)
+
+type InstanceComponent struct {
+	di *Container
 }
 
-func NewInstance() (*InstanceLifecycle, *Provider[string]) {
-	instance := &Provider[string]{}
-
-	return &InstanceLifecycle{
-		instance: instance,
-	}, instance
+func NewInstance(di *Container) *InstanceComponent {
+	return &InstanceComponent{
+		di: di,
+	}
 }
 
-func (c *InstanceLifecycle) Start(ctx context.Context, _ *koanf.Koanf) error {
-	c.instance.Set(Instance(ctx))
+func (c *InstanceComponent) Start(ctx context.Context, _ *koanf.Koanf) error {
+	StoreDependency(c.di, InstanceDependencyKey, Instance(ctx))
 
 	return nil
 }
 
-type LogLifecycle struct {
-	log *Provider[*slog.Logger]
+type LogComponent struct {
+	di *Container
 
 	currOpt loggerInfra.Options
 }
 
-func NewLog(log *slog.Logger) (*LogLifecycle, *Provider[*slog.Logger]) {
-	l := &Provider[*slog.Logger]{}
-	l.Set(log)
-
-	return &LogLifecycle{
-		log: l,
-	}, l
+func NewLog(di *Container) *LogComponent {
+	return &LogComponent{
+		di: di,
+	}
 }
 
-func (c *LogLifecycle) Start(_ context.Context, cfg *koanf.Koanf) error {
+func (c *LogComponent) Start(_ context.Context, cfg *koanf.Koanf) error {
+	log := MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
+
 	opt, err := loggerOptions(cfg)
 	if err != nil {
 		return err
 	}
 
-	loggerInfra.ApplyOptions(c.log.Get(), opt)
+	loggerInfra.ApplyOptions(log, opt)
 
 	c.currOpt = opt
 
 	return nil
 }
 
-type DBLifecycle struct {
-	log *Provider[*slog.Logger]
-	db  *Provider[*pgxpool.Pool]
+type DBComponent struct {
+	di *Container
+
+	db  *pgxpool.Pool
+	log *slog.Logger
 }
 
-func NewDB(
-	log *Provider[*slog.Logger],
-) (*DBLifecycle, *Provider[*pgxpool.Pool]) {
-	db := &Provider[*pgxpool.Pool]{}
-
-	return &DBLifecycle{
-		log: log, db: db,
-	}, db
+func NewDB(di *Container) *DBComponent {
+	return &DBComponent{
+		di: di,
+	}
 }
 
-func (c *DBLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
+func (c *DBComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 	lvl, err := postgresTraceLevel(cfg)
 	if err != nil {
 		return err
@@ -98,7 +102,9 @@ func (c *DBLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	tracer := postgresInfra.NewQueryTracer(c.log.Get(), lvl)
+	c.log = MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
+
+	tracer := postgresInfra.NewQueryTracer(c.log, lvl)
 
 	pool, err := postgresInfra.NewPool(ctx, pgCfg, tracer)
 	if err != nil {
@@ -114,68 +120,58 @@ func (c *DBLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	c.db.Set(pool)
+	c.db = pool
+
+	StoreDependency(c.di, DBDependencyKey, pool)
 
 	return nil
 }
 
-func (c *DBLifecycle) Stop(_ context.Context) error {
-	if c.db.IsSet() {
-		c.log.Get().Debug("closing postgres connection pool")
-		c.db.Get().Close()
+func (c *DBComponent) Stop(_ context.Context) error {
+	if c.db != nil {
+		c.log.Debug("closing postgres connection pool")
+		c.db.Close()
 	}
 
 	return nil
 }
 
-type ServerLifecycle struct {
-	instance     *Provider[string]
-	log          *Provider[*slog.Logger]
-	db           *Provider[*pgxpool.Pool]
-	driveService *Provider[*drive.Drive]
+type ServerComponent struct {
+	di *Container
 
+	log    *slog.Logger
 	server *rest.Server
 }
 
-func NewServer(
-	instance *Provider[string],
-	log *Provider[*slog.Logger],
-	db *Provider[*pgxpool.Pool],
-	driveService *Provider[*drive.Drive],
-) *ServerLifecycle {
-	return &ServerLifecycle{
-		instance:     instance,
-		log:          log,
-		db:           db,
-		driveService: driveService,
-	}
+func NewServer(di *Container) *ServerComponent {
+	return &ServerComponent{di: di}
 }
 
-func (c *ServerLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
+func (c *ServerComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 	serverCfg, err := serverConfig(cfg)
 	if err != nil {
 		return err
 	}
 
-	apiCfg := apiConfig(cfg)
-
-	log := c.log.Get()
+	c.log = MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
+	instance := MustGetDependency[string](c.di, InstanceDependencyKey)
+	driveService := MustGetDependency[*drive.Drive](c.di, DriveDependencyKey)
 
 	h := rest.RootHandler(
-		log,
+		c.log,
 		handler.NewAPI(
-			handler.NewPingHandler(c.instance.Get()),
-			handler.NewMediaHandler(c.driveService.Get()),
+			handler.NewPingHandler(instance),
+			handler.NewMediaHandler(driveService),
 		),
-		apiCfg,
+		apiConfig(cfg),
 	)
 
-	server := rest.NewServer(log, h, serverCfg)
+	server := rest.NewServer(c.log, h, serverCfg)
 
 	c.server = server
 
 	go func() {
-		log.Info(
+		c.log.Info(
 			"starting http server",
 			slog.String("address", c.server.Addr()),
 		)
@@ -189,9 +185,9 @@ func (c *ServerLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 	return nil
 }
 
-func (c *ServerLifecycle) Stop(ctx context.Context) error {
+func (c *ServerComponent) Stop(ctx context.Context) error {
 	if c.server != nil {
-		c.log.Get().Debug("shutting down http server")
+		c.log.Debug("shutting down http server")
 
 		return c.server.Shutdown(ctx)
 	}
@@ -199,45 +195,37 @@ func (c *ServerLifecycle) Stop(ctx context.Context) error {
 	return nil
 }
 
-type DriveLifecycle struct {
-	log   *Provider[*slog.Logger]
-	db    *Provider[*pgxpool.Pool]
-	drive *Provider[*drive.Drive]
+type DriveComponent struct {
+	di *Container
 }
 
-func NewDrive(
-	log *Provider[*slog.Logger],
-	db *Provider[*pgxpool.Pool],
-) (*DriveLifecycle, *Provider[*drive.Drive]) {
-	d := &Provider[*drive.Drive]{}
-
-	return &DriveLifecycle{
-		log:   log,
-		db:    db,
-		drive: d,
-	}, d
+func NewDrive(di *Container) *DriveComponent {
+	return &DriveComponent{di: di}
 }
 
-func (c *DriveLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
+func (c *DriveComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 	s3Cfg, err := s3Config(cfg)
 	if err != nil {
 		return err
 	}
 
+	log := MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
+	db := MustGetDependency[*pgxpool.Pool](c.di, DBDependencyKey)
+
 	minioClient, err := minioInfra.NewMinioClient(
 		ctx,
-		c.log.Get(),
+		log,
 		s3Cfg,
 	)
 	if err != nil {
 		return err
 	}
 
-	db := c.db.Get()
-
-	c.drive.Set(
+	StoreDependency(
+		c.di,
+		DriveDependencyKey,
 		drive.New(
-			c.log.Get(),
+			log,
 			drive.NewS3Client(minioClient),
 			db,
 			repository.NewMediaFilesRepository(db),
@@ -247,37 +235,33 @@ func (c *DriveLifecycle) Start(ctx context.Context, cfg *koanf.Koanf) error {
 	return nil
 }
 
-type WorkerPoolJobBackendLifecycle struct {
-	log     *Provider[*slog.Logger]
-	backend *Provider[job.Backend]
+type WorkerPoolJobBackendComponent struct {
+	di *Container
 }
 
-type WorkerPoolJobExecutorLifecycle struct {
-	backend *Provider[job.Backend]
+type WorkerPoolJobExecutorComponent struct {
+	di *Container
+
+	log     *slog.Logger
+	backend *job.WorkerPoolBackend
 }
 
-func NewWorkerPoolJobBackend(
-	log *Provider[*slog.Logger],
-) (
-	*WorkerPoolJobBackendLifecycle,
-	*WorkerPoolJobExecutorLifecycle,
-	*Provider[job.Backend],
+func NewWorkerPoolJobBackend(di *Container) (
+	*WorkerPoolJobBackendComponent,
+	*WorkerPoolJobExecutorComponent,
 ) {
-	backend := &Provider[job.Backend]{}
-
-	backendLifecycle := &WorkerPoolJobBackendLifecycle{
-		log:     log,
-		backend: backend,
+	backendComponent := &WorkerPoolJobBackendComponent{
+		di: di,
 	}
 
-	jobExecutorLifecycle := &WorkerPoolJobExecutorLifecycle{
-		backend: backend,
+	jobExecutorComponent := &WorkerPoolJobExecutorComponent{
+		di: di,
 	}
 
-	return backendLifecycle, jobExecutorLifecycle, backend
+	return backendComponent, jobExecutorComponent
 }
 
-func (c *WorkerPoolJobBackendLifecycle) Start(
+func (c *WorkerPoolJobBackendComponent) Start(
 	_ context.Context,
 	_ *koanf.Koanf,
 ) error {
@@ -286,57 +270,60 @@ func (c *WorkerPoolJobBackendLifecycle) Start(
 		queueSize = 500
 	)
 
-	backend := job.NewWorkerPoolBackend(c.log.Get(), workers, queueSize)
+	log := MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
 
-	c.backend.Set(backend)
+	backend := job.NewWorkerPoolBackend(log, workers, queueSize)
+
+	StoreDependency(c.di, WorkerPoolJobBackendKey, backend)
 
 	return nil
 }
 
-func (c *WorkerPoolJobBackendLifecycle) Stop(ctx context.Context) error {
-	if c.backend.IsSet() {
-		c.log.Get().Debug("shutting down worker pool job backend")
+func (c *WorkerPoolJobExecutorComponent) Start(
+	_ context.Context,
+	_ *koanf.Koanf,
+) error {
+	c.log = MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
+	c.backend = MustGetDependency[*job.WorkerPoolBackend](
+		c.di,
+		WorkerPoolJobBackendKey,
+	)
 
-		c.backend.Get().(*job.WorkerPoolBackend).Stop(ctx)
+	c.backend.Start()
+
+	return nil
+}
+
+func (c *WorkerPoolJobExecutorComponent) Stop(ctx context.Context) error {
+	if c.backend != nil {
+		c.log.Debug("shutting down worker pool job backend")
+		c.backend.Stop(ctx)
 	}
 
 	return nil
 }
 
-func (c *WorkerPoolJobExecutorLifecycle) Start(
-	_ context.Context,
-	_ *koanf.Koanf,
-) error {
-	c.backend.Get().(*job.WorkerPoolBackend).Start()
-
-	return nil
+type JobDispatcherComponent struct {
+	di *Container
 }
 
-type JobDispatcherLifecycle struct {
-	log     *Provider[*slog.Logger]
-	backend *Provider[job.Backend]
-
-	dispatcher *Provider[*job.Dispatcher]
+func NewJobDispatcher(di *Container) *JobDispatcherComponent {
+	return &JobDispatcherComponent{
+		di: di,
+	}
 }
 
-func NewJobDispatcher(
-	log *Provider[*slog.Logger],
-	backend *Provider[job.Backend],
-) (*JobDispatcherLifecycle, *Provider[*job.Dispatcher]) {
-	dispatcher := &Provider[*job.Dispatcher]{}
-
-	return &JobDispatcherLifecycle{
-		log:        log,
-		backend:    backend,
-		dispatcher: dispatcher,
-	}, dispatcher
-}
-
-func (c *JobDispatcherLifecycle) Start(
+func (c *JobDispatcherComponent) Start(
 	ctx context.Context,
 	_ *koanf.Koanf,
 ) error {
-	dispatcher := job.NewDispatcher(c.log.Get(), c.backend.Get())
+	log := MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
+	backend := MustGetDependency[*job.WorkerPoolBackend](
+		c.di,
+		WorkerPoolJobBackendKey,
+	)
+
+	dispatcher := job.NewDispatcher(log, backend)
 
 	err := job.RegisterJobHandler(
 		ctx,
@@ -356,7 +343,7 @@ func (c *JobDispatcherLifecycle) Start(
 		return err
 	}
 
-	c.dispatcher.Set(dispatcher)
+	StoreDependency(c.di, JobDispatcherKey, dispatcher)
 
 	return nil
 }
