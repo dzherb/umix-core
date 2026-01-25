@@ -15,6 +15,10 @@ test:
 lint:
 	@golangci-lint run
 
+.PHONY: lint-openapi
+lint-openapi:
+	@npx @redocly/cli@latest --config=./redocly.yaml lint ./api/openapi.yaml
+
 .PHONY: fmt
 fmt:
 	@golangci-lint fmt

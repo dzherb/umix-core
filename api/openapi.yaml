@@ -3,8 +3,11 @@ info:
   version: 0.0.1
   title: Umix Space API
   description: "API reference"
+
 servers:
   - url: http://localhost:8080/api
+
+security: []
 
 x-error-responses:
   bad-request-error-response: &bad-request-error-response
@@ -43,9 +46,18 @@ x-error-responses:
           schema:
             $ref: "#/components/schemas/TimeoutErrorResponse"
 
+tags:
+  - name: health
+    description: The API server's health operations
+  - name: media
+    description: Media files' operations
+  - name: release page
+    description: Release pages' operations
+
 paths:
   "/ping":
     get:
+      summary: Ping the API server
       tags:
         - health
       operationId: ping
@@ -59,8 +71,9 @@ paths:
         <<: [ *timeout-error-response, *server-error-response ]
   "/media/uploads":
     post:
+      summary: Initiate a media file upload
       tags:
-        - "media"
+        - media
       operationId: init_media_upload
       requestBody:
         content:
@@ -77,8 +90,9 @@ paths:
         <<: [ *validation-error-response, *timeout-error-response, *server-error-response ]
   "/media/uploads/{upload_id}/finalize":
     post:
+      summary: Finalize a media file upload
       tags:
-        - "media"
+        - media
       operationId: finalize_media_upload
       parameters:
         - name: upload_id
@@ -96,8 +110,9 @@ paths:
         <<: [ *bad-request-error-response, *not-found-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
   "/pages/releases":
     post:
+      summary: Create a release page
       tags:
-        - "release pages"
+        - release page
       operationId: create_release_page
       requestBody:
         content:
@@ -114,8 +129,9 @@ paths:
         <<: [ *bad-request-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
   "/pages/releases/{id}":
     get:
+      summary: Get a release page
       tags:
-        - "release pages"
+        - release page
       operationId: get_release_page
       parameters:
         - name: id
@@ -132,8 +148,9 @@ paths:
                 $ref: "#/components/schemas/ReleasePageResponse"
         <<: [ *not-found-error-response, *timeout-error-response, *server-error-response ]
     patch:
+      summary: Update a release page
       tags:
-        - "release pages"
+        - release page
       description: update release page
       operationId: update_release_page
       parameters:
