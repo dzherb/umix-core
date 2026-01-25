@@ -22,3 +22,23 @@ lint-openapi:
 .PHONY: fmt
 fmt:
 	@golangci-lint fmt
+
+.PHONY: gen-mocks
+gen-mocks:
+	@mockery
+
+.PHONY: gen-server
+gen-server:
+	@go generate ./internal/transport/rest/api
+
+.PHONY: gen-queries
+gen-queries:
+	@go generate ./internal/repository/query
+
+.PHONY: gen-all
+gen-all: gen-mocks
+	@go generate ./...
+
+.PHONY: migrations
+migrations:
+	@./scripts/create_migration.sh
