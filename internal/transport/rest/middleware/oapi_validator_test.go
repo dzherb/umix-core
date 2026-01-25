@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 	"umix/internal/transport/rest/middleware"
 )
@@ -68,7 +69,7 @@ func TestOAPIValidatorResponses(t *testing.T) {
 				bytes.NewReader(c.body),
 			)
 
-			h := middleware.OAPIValidator(spec)(
+			h := middleware.OAPIValidator(logger.Noop, spec)(
 				http.HandlerFunc(
 					func(w http.ResponseWriter, r *http.Request) {
 						_, _ = w.Write([]byte("all ok"))
@@ -447,7 +448,7 @@ func TestAPIRequestsValidation(t *testing.T) {
 
 			r.Header.Set("Content-Type", "application/json")
 
-			h := middleware.OAPIValidator(spec)(
+			h := middleware.OAPIValidator(logger.Noop, spec)(
 				http.HandlerFunc(
 					func(w http.ResponseWriter, r *http.Request) {
 						w.WriteHeader(http.StatusOK)

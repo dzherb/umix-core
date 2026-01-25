@@ -8,17 +8,21 @@ import (
 
 	"github.com/google/uuid"
 
-	"umix/internal/logger"
 	"umix/internal/service/drive"
 	"umix/internal/transport/rest/api"
 )
 
 type MediaHandler struct {
+	log          *slog.Logger
 	driveService *drive.Drive
 }
 
-func NewMediaHandler(driveService *drive.Drive) *MediaHandler {
+func NewMediaHandler(
+	log *slog.Logger,
+	driveService *drive.Drive,
+) *MediaHandler {
 	return &MediaHandler{
+		log:          log,
 		driveService: driveService,
 	}
 }
@@ -40,7 +44,8 @@ func (h *MediaHandler) InitMediaUpload(
 		},
 	)
 	if err != nil {
-		logger.FromContext(r.Context(), logger.Noop).Error(
+		h.log.ErrorContext(
+			r.Context(),
 			"error calling drive service on InitMediaUpload request",
 			slog.String("error", err.Error()),
 		)
@@ -97,7 +102,8 @@ func (h *MediaHandler) FinalizeMediaUpload(
 		}
 
 		if errors.Is(err, drive.ErrUploadContractBroken) {
-			logger.FromContext(r.Context(), logger.Noop).Warn(
+			h.log.WarnContext(
+				r.Context(),
 				"client's broken the media upload contract",
 				slog.String("error", err.Error()),
 				slog.String("user_id", userID.String()),
@@ -111,7 +117,8 @@ func (h *MediaHandler) FinalizeMediaUpload(
 			)
 		}
 
-		logger.FromContext(r.Context(), logger.Noop).Error(
+		h.log.ErrorContext(
+			r.Context(),
 			"unexpected error calling drive service on FinalizeMediaUpload request",
 			slog.String("error", err.Error()),
 		)

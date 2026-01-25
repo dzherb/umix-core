@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 )
 
 func Timeout( //nolint:gocognit
+	log *slog.Logger,
 	timeout time.Duration,
 ) func(http.Handler) http.Handler {
 	if timeout == 0 {
@@ -46,18 +46,19 @@ func Timeout( //nolint:gocognit
 			case <-ctx.Done():
 				tw.Close()
 
-				logger.FromContext(ctx, logger.Noop).Error(
+				log.ErrorContext(
+					ctx,
 					"request timeout",
 					slog.String("method", r.Method),
 					slog.String("url", r.URL.String()),
 				)
 
-				if tw.StartedWriting() {
+				if tw.HasStartedWriting() {
 					return
 				}
 
 				api.WriteErrorResponse(
-					w, r,
+					log, w, r,
 					api.NewErrorResponse(
 						http.StatusGatewayTimeout,
 						api.TimeoutErrorType,
@@ -87,7 +88,7 @@ func (w *timeoutRW) Close() {
 	w.mu.Unlock()
 }
 
-func (w *timeoutRW) StartedWriting() bool {
+func (w *timeoutRW) HasStartedWriting() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 

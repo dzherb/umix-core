@@ -3,8 +3,7 @@ package job
 import (
 	"context"
 	"errors"
-
-	"umix/internal/logger"
+	"log/slog"
 )
 
 type PingJob struct {
@@ -23,15 +22,22 @@ func (p *PingJob) Key() Key {
 	return pingJobKey
 }
 
-var PingJobHandler = HandlerFunc[*PingJob](
-	func(ctx context.Context, ping *PingJob) error {
-		if ping.OK {
-			logger.FromContext(ctx, logger.Noop).
-				Debug("ping job is successful")
+type PingJobHandler struct {
+	log *slog.Logger
+}
 
-			return nil
-		}
+func NewPingJobHandler(log *slog.Logger) *PingJobHandler {
+	return &PingJobHandler{
+		log: log,
+	}
+}
 
-		return errors.New("ping job failed")
-	},
-)
+func (p PingJobHandler) Handle(ctx context.Context, ping *PingJob) error {
+	if ping.OK {
+		p.log.DebugContext(ctx, "ping job is successful")
+
+		return nil
+	}
+
+	return errors.New("ping job failed")
+}

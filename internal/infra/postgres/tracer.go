@@ -7,8 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/tracelog"
-
-	"umix/internal/logger"
 )
 
 func NewQueryTracer(
@@ -22,14 +20,14 @@ func NewQueryTracer(
 }
 
 type slogTraceLogger struct {
-	l *slog.Logger
+	log *slog.Logger
 }
 
 var _ tracelog.Logger = new(slogTraceLogger)
 
-func newSlogTraceLogger(l *slog.Logger) *slogTraceLogger {
+func newSlogTraceLogger(log *slog.Logger) *slogTraceLogger {
 	return &slogTraceLogger{
-		l: l,
+		log: log,
 	}
 }
 
@@ -66,13 +64,12 @@ func (l *slogTraceLogger) Log(
 
 		attrs = append(
 			attrs,
-			slog.Any(
+			slog.String(
 				"invalid_pgx_log_level",
-				fmt.Errorf("invalid pgx log level: %v", level),
+				fmt.Sprintf("%v", level),
 			),
 		)
 	}
 
-	logger.FromContext(ctx, l.l).
-		LogAttrs(ctx, lvl, msg, attrs...) //nolint:sloglint
+	l.log.LogAttrs(ctx, lvl, msg, attrs...) //nolint:sloglint
 }

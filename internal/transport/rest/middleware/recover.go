@@ -7,7 +7,6 @@ import (
 	"runtime/debug"
 	"sync/atomic"
 
-	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 )
 
@@ -18,16 +17,21 @@ func Recover(log *slog.Logger) func(next http.Handler) http.Handler {
 
 			defer func() {
 				if rec := recover(); rec != nil {
-					logger.FromContext(r.Context(), log).
-						Error(
-							"recovered from panic",
-							slog.String("panic", fmt.Sprint(rec)),
-							slog.String("stack", string(debug.Stack())),
-							slog.String("url", r.URL.String()),
-						)
+					log.ErrorContext(
+						r.Context(),
+						"recovered from panic",
+						slog.String("panic", fmt.Sprint(rec)),
+						slog.String("stack", string(debug.Stack())),
+						slog.String("url", r.URL.String()),
+					)
 
 					if !aw.wrote.Load() {
-						api.WriteErrorResponse(w, r, api.DefaultInternalError)
+						api.WriteErrorResponse(
+							log,
+							w,
+							r,
+							api.DefaultInternalError,
+						)
 					}
 				}
 			}()

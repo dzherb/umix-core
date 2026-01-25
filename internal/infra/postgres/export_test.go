@@ -1,3 +1,3 @@
 package postgres
 
-var NewTraceLogger = newSlogTraceLogger
+var NewSlogTraceLogger = newSlogTraceLogger

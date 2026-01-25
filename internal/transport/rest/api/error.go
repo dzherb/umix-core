@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-
-	"umix/internal/logger"
 )
 
 type ErrorType string
@@ -61,47 +59,71 @@ var DefaultInternalError = NewErrorResponse( //nolint:errname
 	"Something went wrong",
 )
 
+type ErrorHandler struct {
+	log *slog.Logger
+}
+
+func NewErrorHandler(log *slog.Logger) *ErrorHandler {
+	return &ErrorHandler{log: log}
+}
+
+func (h *ErrorHandler) HandleRequestError(
+	w http.ResponseWriter,
+	r *http.Request,
+	err error,
+) {
+	h.log.WarnContext(
+		r.Context(),
+		"error handling request data",
+		slog.String("error", err.Error()),
+		slog.String("url", r.URL.String()),
+		slog.String("method", r.Method),
+	)
+
+	WriteErrorResponse(
+		h.log,
+		w, r,
+		DefaultInternalError,
+	)
+}
+
+func (h *ErrorHandler) HandleResponseError(
+	w http.ResponseWriter,
+	r *http.Request,
+	err error,
+) {
+	var apiErr errorResponse
+
+	if errors.As(err, &apiErr) {
+		WriteErrorResponse(h.log, w, r, apiErr)
+
+		return
+	}
+
+	h.log.ErrorContext(
+		r.Context(),
+		"handler returned an error",
+		slog.String("error", fmt.Sprintf("%s", err)),
+		slog.String("url", r.URL.String()),
+		slog.String("method", r.Method),
+	)
+
+	WriteErrorResponse(
+		h.log, w, r,
+		DefaultInternalError,
+	)
+}
+
 // WriteErrorResponse is a convenience wrapper over WriteResponse
-// for writing api error responses.
+// for writing API errors.
 func WriteErrorResponse(
+	log *slog.Logger,
 	w http.ResponseWriter,
 	r *http.Request,
 	resp errorResponse,
 ) {
 	WriteResponse(
-		w, r,
+		log, w, r,
 		resp, resp.StatusCode(),
 	)
-}
-
-func RequestErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
-	logger.FromContext(r.Context(), logger.Noop).
-		Warn(
-			"error handling request data",
-			slog.String("error", err.Error()),
-			slog.String("url", r.URL.String()),
-			slog.String("method", r.Method),
-		)
-
-	WriteErrorResponse(w, r, DefaultInternalError)
-}
-
-func ResponseErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
-	var apiErr errorResponse
-
-	if errors.As(err, &apiErr) {
-		WriteErrorResponse(w, r, apiErr)
-
-		return
-	}
-
-	logger.FromContext(r.Context(), logger.Noop).
-		Error(
-			"handler returned an error",
-			slog.String("error", fmt.Sprintf("%s", err)),
-			slog.String("url", r.URL.String()),
-			slog.String("method", r.Method),
-		)
-
-	WriteErrorResponse(w, r, DefaultInternalError)
 }

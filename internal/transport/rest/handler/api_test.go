@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"openapi.tanna.dev/go/validator/openapi3"
 
+	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 	"umix/internal/transport/rest/handler"
 )
@@ -52,12 +53,9 @@ func (suite *APITestSuite) TestPing() {
 
 	w, r := suite.RecorderAndRequest(http.MethodGet, "/ping", nil)
 
-	h := api.HandlerWithOptions(
-		handler.NewAPI(ping, nil),
-		api.Options{
-			RequestErrorHandlerFunc:  api.RequestErrorHandler,
-			ResponseErrorHandlerFunc: api.ResponseErrorHandler,
-		},
+	h := api.NewHTTPHandler(
+		logger.Noop,
+		handler.NewAPIHandler(ping, nil),
 	)
 
 	h.ServeHTTP(w, r)

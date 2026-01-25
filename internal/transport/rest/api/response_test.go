@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"umix/internal/logger"
 	"umix/internal/testkit"
 	"umix/internal/transport/rest/api"
 )
@@ -55,9 +54,8 @@ func TestWriteResponse(t *testing.T) {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest(http.MethodGet, "/", nil)
 
-			r = r.WithContext(logger.ContextWithLogger(r.Context(), log))
-
 			api.WriteResponse(
+				log,
 				w, r,
 				c.obj,
 				http.StatusTeapot,

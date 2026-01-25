@@ -65,7 +65,8 @@ func NewMinioClient(
 				)
 			}
 
-			log.Info(
+			log.InfoContext(
+				ctx,
 				"bucket created",
 				slog.String("bucket", bucket),
 			)

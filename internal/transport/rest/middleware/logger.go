@@ -4,29 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
-
-	"umix/internal/logger"
 )
-
-func LoggerWithTraceIDCtx(log *slog.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			traceID := logger.NewTraceID()
-
-			ctx := logger.ContextWithTraceID(
-				r.Context(),
-				traceID,
-			)
-
-			ctx = logger.ContextWithLogger(
-				ctx,
-				log.With(slog.String(logger.TraceIDLogKey, traceID.String())),
-			)
-
-			next.ServeHTTP(w, r.WithContext(ctx))
-		})
-	}
-}
 
 type loggingRW struct {
 	http.ResponseWriter
@@ -66,15 +44,15 @@ func DebugLogProcessedRequests(
 			start := time.Now()
 
 			defer func() {
-				logger.FromContext(r.Context(), log).
-					Debug(
-						"request processed",
-						slog.String("method", r.Method),
-						slog.String("url", r.URL.String()),
-						slog.Int("status", lw.status),
-						slog.Int("bytes_written", lw.bytes),
-						slog.Duration("duration", time.Since(start)),
-					)
+				log.DebugContext(
+					r.Context(),
+					"request processed",
+					slog.String("method", r.Method),
+					slog.String("url", r.URL.String()),
+					slog.Int("status", lw.status),
+					slog.Int("bytes_written", lw.bytes),
+					slog.Duration("duration", time.Since(start)),
+				)
 			}()
 
 			next.ServeHTTP(lw, r)

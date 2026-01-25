@@ -9,7 +9,6 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	oapimiddleware "github.com/oapi-codegen/nethttp-middleware"
 
-	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 )
 
@@ -17,7 +16,10 @@ const URLRegexp = `^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0
 
 // OAPIValidator creates a middleware that validates
 // requests against the provided openapi specification.
-func OAPIValidator(spec *openapi3.T) func(http.Handler) http.Handler {
+func OAPIValidator(
+	log *slog.Logger,
+	spec *openapi3.T,
+) func(http.Handler) http.Handler {
 	openapi3.DefineStringFormatValidator(
 		"uuid",
 		openapi3.NewRegexpFormatValidator(
@@ -33,13 +35,21 @@ func OAPIValidator(spec *openapi3.T) func(http.Handler) http.Handler {
 		spec,
 		&oapimiddleware.Options{
 			DoNotValidateServers: true, // disable host validation
-			ErrorHandlerWithOpts: validationErrorHandler,
+			ErrorHandlerWithOpts: func(
+				_ context.Context,
+				err error,
+				w http.ResponseWriter,
+				r *http.Request,
+				opts oapimiddleware.ErrorHandlerOpts,
+			) {
+				validationErrorHandler(log, err, w, r, opts)
+			},
 		},
 	)
 }
 
 func validationErrorHandler( //nolint:funlen
-	_ context.Context,
+	log *slog.Logger,
 	err error,
 	w http.ResponseWriter,
 	r *http.Request,
@@ -48,7 +58,7 @@ func validationErrorHandler( //nolint:funlen
 	switch opts.StatusCode {
 	case http.StatusBadRequest:
 		api.WriteErrorResponse(
-			w, r,
+			log, w, r,
 			api.NewErrorResponse(
 				// we prefer 422 over 400 on validation failure
 				http.StatusUnprocessableEntity,
@@ -59,7 +69,7 @@ func validationErrorHandler( //nolint:funlen
 
 	case http.StatusUnauthorized:
 		api.WriteErrorResponse(
-			w, r,
+			log, w, r,
 			api.NewErrorResponse(
 				http.StatusUnauthorized,
 				api.SecurityRequirementsFailedErrorType,
@@ -71,7 +81,7 @@ func validationErrorHandler( //nolint:funlen
 
 		if msg == "method not allowed" { // ugly...
 			api.WriteErrorResponse(
-				w, r,
+				log, w, r,
 				api.NewErrorResponse(
 					http.StatusMethodNotAllowed,
 					api.MethodNotAllowedErrorType,
@@ -87,7 +97,7 @@ func validationErrorHandler( //nolint:funlen
 		}
 
 		api.WriteErrorResponse(
-			w, r,
+			log, w, r,
 			api.NewErrorResponse(
 				http.StatusNotFound,
 				api.ResourceDoesNotExistErrorType,
@@ -98,13 +108,13 @@ func validationErrorHandler( //nolint:funlen
 			),
 		)
 	default:
-		logger.FromContext(r.Context(), logger.Noop).
-			Error(
-				"unexpected status code from oapi validator",
-				slog.Int("status_code", opts.StatusCode),
-				slog.String("error", err.Error()),
-			)
+		log.ErrorContext(
+			r.Context(),
+			"unexpected status code from oapi validator",
+			slog.Int("status_code", opts.StatusCode),
+			slog.String("error", err.Error()),
+		)
 
-		api.WriteErrorResponse(w, r, api.DefaultInternalError)
+		api.WriteErrorResponse(log, w, r, api.DefaultInternalError)
 	}
 }

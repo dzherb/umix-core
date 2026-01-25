@@ -94,6 +94,13 @@ linters:
         - msg
         - source
       args-on-sep-lines: true
+      context: scope
+    forbidigo:
+      forbid:
+        - pattern: "^(fmt\\.Print(|f|ln)|print|println)$"
+          msg: should use appropriate logging
+        - pattern: '\.WithGroup\('
+          msg: should use slog.Group instead
   exclusions:
     generated: lax
     rules:

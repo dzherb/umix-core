@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 	"umix/internal/transport/rest/middleware"
 )
@@ -16,7 +17,7 @@ import (
 func TestTimeout_NoTimeout(t *testing.T) {
 	t.Parallel()
 
-	h := middleware.Timeout(0)(
+	h := middleware.Timeout(logger.Noop, 0)(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			_, ew := w.Write([]byte("ok"))
@@ -37,7 +38,7 @@ func TestTimeout_NoTimeout(t *testing.T) {
 func TestTimeout_WritesBeforeTimeout(t *testing.T) {
 	t.Parallel()
 
-	h := middleware.Timeout(50 * time.Millisecond)(
+	h := middleware.Timeout(logger.Noop, 50*time.Millisecond)(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			_, ew := w.Write([]byte("ok"))
@@ -60,9 +61,11 @@ func TestTimeout_WritesAfterTimeout(t *testing.T) {
 
 	done := make(chan struct{})
 
-	h := middleware.Timeout(10 * time.Millisecond)(
+	h := middleware.Timeout(logger.Noop, 10*time.Millisecond)(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			<-r.Context().Done()
+
+			time.Sleep(10 * time.Millisecond)
 
 			w.WriteHeader(http.StatusTeapot)
 			_, err := w.Write([]byte("nope"))
@@ -94,7 +97,7 @@ func TestTimeout_WritesBeforeAndAfterTimeout(t *testing.T) {
 
 	done := make(chan struct{})
 
-	h := middleware.Timeout(10 * time.Millisecond)(
+	h := middleware.Timeout(logger.Noop, 10*time.Millisecond)(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			_, err := w.Write([]byte("before"))
@@ -128,7 +131,7 @@ func TestTimeout_WritesBeforeAndAfterTimeout(t *testing.T) {
 func TestTimeout_PanicBeforeTimeout(t *testing.T) {
 	t.Parallel()
 
-	h := middleware.Timeout(50 * time.Millisecond)(
+	h := middleware.Timeout(logger.Noop, 50*time.Millisecond)(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			_, ew := w.Write([]byte("ok"))
@@ -155,7 +158,7 @@ func TestTimeout_PanicAfterTimeout(t *testing.T) {
 
 	done := make(chan struct{})
 
-	h := middleware.Timeout(10 * time.Millisecond)(
+	h := middleware.Timeout(logger.Noop, 10*time.Millisecond)(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer close(done)
 

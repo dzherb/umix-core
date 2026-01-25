@@ -49,19 +49,13 @@ func RootHandler(
 		panic("parsing swagger spec: " + err.Error())
 	}
 
-	apiHandler := api.HandlerWithOptions(
+	apiHandler := api.NewHTTPHandler(
+		log,
 		apiImpl,
-		api.Options{
-			BaseRouter: http.NewServeMux(),
-			// RequestErrorHandler is not expected to be called,
-			// OAPIValidator should handle all validation errors
-			RequestErrorHandlerFunc:  api.RequestErrorHandler,
-			ResponseErrorHandlerFunc: api.ResponseErrorHandler,
-		},
 	)
 
 	globalMiddlewares := []alice.Constructor{
-		middleware.LoggerWithTraceIDCtx(log),
+		middleware.WithTraceIDCtx(),
 		middleware.Recover(log),
 	}
 
@@ -70,8 +64,8 @@ func RootHandler(
 			cfg.DebugLogProcessedRequests,
 			middleware.DebugLogProcessedRequests(log),
 		),
-		middleware.Timeout(cfg.ResponseTimeout),
-		middleware.OAPIValidator(spec),
+		middleware.Timeout(log, cfg.ResponseTimeout),
+		middleware.OAPIValidator(log, spec),
 	}
 
 	apiHandler = alice.New(apiMiddlewares...).Then(apiHandler)

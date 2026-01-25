@@ -4,14 +4,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/knadh/koanf/v2"
 
-	loggerInfra "umix/internal/infra/logger"
 	minioInfra "umix/internal/infra/minio"
 	postgresInfra "umix/internal/infra/postgres"
 	"umix/internal/job"
+	"umix/internal/logger"
 	"umix/internal/repository"
 	"umix/internal/service/drive"
 	"umix/internal/transport/rest"
@@ -53,8 +54,6 @@ func (c *InstanceComponent) Start(ctx context.Context, _ *koanf.Koanf) error {
 
 type LogComponent struct {
 	di *Container
-
-	currOpt loggerInfra.Options
 }
 
 func NewLog(di *Container) *LogComponent {
@@ -64,16 +63,22 @@ func NewLog(di *Container) *LogComponent {
 }
 
 func (c *LogComponent) Start(_ context.Context, cfg *koanf.Koanf) error {
-	log := MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
-
 	opt, err := loggerOptions(cfg)
 	if err != nil {
 		return err
 	}
 
-	loggerInfra.ApplyOptions(log, opt)
+	h := slog.NewJSONHandler(
+		os.Stdout,
+		&slog.HandlerOptions{
+			AddSource: true,
+			Level:     opt.Level,
+		},
+	)
 
-	c.currOpt = opt
+	log := slog.New(logger.NewTraceContextHandler(h))
+
+	StoreDependency(c.di, LogDependencyKey, log)
 
 	return nil
 }
@@ -127,9 +132,9 @@ func (c *DBComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 	return nil
 }
 
-func (c *DBComponent) Stop(_ context.Context) error {
+func (c *DBComponent) Stop(ctx context.Context) error {
 	if c.db != nil {
-		c.log.Debug("closing postgres connection pool")
+		c.log.DebugContext(ctx, "closing postgres connection pool")
 		c.db.Close()
 	}
 
@@ -159,9 +164,9 @@ func (c *ServerComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 
 	h := rest.RootHandler(
 		c.log,
-		handler.NewAPI(
+		handler.NewAPIHandler(
 			handler.NewPingHandler(instance),
-			handler.NewMediaHandler(driveService),
+			handler.NewMediaHandler(c.log, driveService),
 		),
 		apiConfig(cfg),
 	)
@@ -187,7 +192,7 @@ func (c *ServerComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 
 func (c *ServerComponent) Stop(ctx context.Context) error {
 	if c.server != nil {
-		c.log.Debug("shutting down http server")
+		c.log.DebugContext(ctx, "shutting down http server")
 
 		return c.server.Shutdown(ctx)
 	}
@@ -296,7 +301,7 @@ func (c *WorkerPoolJobExecutorComponent) Start(
 
 func (c *WorkerPoolJobExecutorComponent) Stop(ctx context.Context) error {
 	if c.backend != nil {
-		c.log.Debug("shutting down worker pool job backend")
+		c.log.DebugContext(ctx, "shutting down worker pool job backend")
 		c.backend.Stop(ctx)
 	}
 
@@ -328,7 +333,7 @@ func (c *JobDispatcherComponent) Start(
 	err := job.RegisterJobHandler(
 		ctx,
 		dispatcher,
-		job.PingJobHandler,
+		job.NewPingJobHandler(log),
 	)
 	if err != nil {
 		return err

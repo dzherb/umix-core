@@ -78,7 +78,8 @@ func (a *App) Run(
 			return a.stop()
 
 		case err := <-a.fatalCh:
-			a.log.Error(
+			a.log.ErrorContext(
+				ctx,
 				"received a fatal error from a component",
 				slog.String("error", err.Error()),
 			)
@@ -132,7 +133,7 @@ func (a *App) stop() error {
 
 	var errs error
 
-	a.log.Info("stopping the application")
+	a.log.InfoContext(ctx, "stopping the application")
 
 	for _, s := range a.stopQueue {
 		if err := s.Stop(ctx); err != nil {

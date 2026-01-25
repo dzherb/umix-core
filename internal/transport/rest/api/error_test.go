@@ -9,10 +9,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 )
 
-func TestResponseErrorHandler(t *testing.T) {
+func TestErrorHandler(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -49,7 +50,9 @@ func TestResponseErrorHandler(t *testing.T) {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest(http.MethodGet, "/", nil)
 
-			api.ResponseErrorHandler(w, r, c.err)
+			errHandler := api.NewErrorHandler(logger.Noop)
+
+			errHandler.HandleResponseError(w, r, c.err)
 
 			assert.Equal(t, c.expectedStatus, w.Code)
 			assert.JSONEq(

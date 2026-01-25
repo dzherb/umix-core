@@ -4,11 +4,10 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-
-	"umix/internal/logger"
 )
 
 func WriteResponse(
+	log *slog.Logger,
 	w http.ResponseWriter,
 	r *http.Request,
 	obj any,
@@ -23,17 +22,10 @@ func WriteResponse(
 
 	err := json.NewEncoder(w).Encode(obj)
 	if err != nil {
-		logger.FromContext(r.Context(), logger.Noop).
-			Error("failed to write response", slog.String("error", err.Error()))
+		log.ErrorContext(
+			r.Context(),
+			"failed to write response",
+			slog.String("error", err.Error()),
+		)
 	}
-}
-
-// WriteOKResponse is a convenience wrapper over WriteResponse
-// for writing 200 responses.
-func WriteOKResponse(
-	w http.ResponseWriter,
-	r *http.Request,
-	obj any,
-) {
-	WriteResponse(w, r, obj, http.StatusOK)
 }

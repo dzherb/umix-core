@@ -55,7 +55,7 @@ func NewDispatcher(
 
 // RegisterJobHandler registers a typed job handler for a specific job kind.
 // The handler execution is protected from panics and enriched with
-// trace ID and logger context derived from the job message.
+// trace ID context derived from the job message.
 //
 // Note: This function is defined outside of Dispatcher due to current
 // Go generics limitations (methods cannot have independent type parameters).
@@ -70,18 +70,21 @@ func RegisterJobHandler[T Job](
 		ctx,
 		jobKey,
 		func(ctx context.Context, msg Message) {
-			wrappedLog := dispatcher.log.With(
-				slog.String(
-					logger.TraceIDLogKey, msg.TraceID.String(),
-				),
+			log := dispatcher.log.With(
 				slog.String(
 					"job", string(jobKey),
 				),
 			)
 
+			ctxWithTraceID := logger.ContextWithTraceID(
+				ctx,
+				msg.TraceID,
+			)
+
 			defer func() {
 				if r := recover(); r != nil {
-					wrappedLog.Error(
+					log.ErrorContext(
+						ctxWithTraceID,
 						"panic while handling a job",
 						slog.String("panic", fmt.Sprintf("%v", r)),
 						slog.String("stack", string(debug.Stack())),
@@ -92,7 +95,8 @@ func RegisterJobHandler[T Job](
 			var payload T
 
 			if err := json.Unmarshal(msg.Payload, &payload); err != nil {
-				wrappedLog.Error(
+				log.ErrorContext(
+					ctxWithTraceID,
 					"error unmarshalling job payload",
 					slog.String("error", err.Error()),
 				)
@@ -100,20 +104,13 @@ func RegisterJobHandler[T Job](
 				return
 			}
 
-			wrappedCtx := logger.ContextWithLogger(
-				logger.ContextWithTraceID(
-					ctx,
-					msg.TraceID,
-				),
-				wrappedLog,
-			)
-
 			err := handler.Handle(
-				wrappedCtx,
+				ctxWithTraceID,
 				payload,
 			)
 			if err != nil {
-				wrappedLog.Error(
+				log.ErrorContext(
+					ctxWithTraceID,
 					"error handling a job",
 					slog.String("error", err.Error()),
 				)
@@ -136,7 +133,8 @@ func (m *Dispatcher) Enqueue(
 	if traceID == uuid.Nil {
 		traceID = logger.NewTraceID()
 
-		m.log.Debug(
+		m.log.DebugContext(
+			ctx,
 			"trace id not found while enqueueing a job, generated a new one",
 			slog.String("job", string(job.Key())),
 			slog.String(logger.TraceIDLogKey, traceID.String()),
