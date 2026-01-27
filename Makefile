@@ -1,7 +1,6 @@
 .PHONY: run-dev
 run-dev:
-	@docker-compose up -d
-	@go tool air -c .air.toml -- --config=./configs/config.dev.json
+	@./scripts/run_dev.sh
 
 .PHONY: test-fast
 test-fast:
