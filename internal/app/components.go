@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/knadh/koanf/v2"
+	"github.com/netresearch/go-cron"
 	"github.com/valkey-io/valkey-go"
 
 	minioInfra "umix/internal/infra/minio"
@@ -16,6 +17,7 @@ import (
 	"umix/internal/job"
 	"umix/internal/logger"
 	"umix/internal/repository"
+	"umix/internal/scheduler"
 	"umix/internal/service/drive"
 	"umix/internal/transport/rest"
 	"umix/internal/transport/rest/handler"
@@ -335,11 +337,21 @@ func (c *WorkerPoolJobBackendComponent) Start(
 }
 
 func (c *WorkerPoolJobExecutorComponent) Start(
-	_ context.Context,
+	ctx context.Context,
 	_ *koanf.Koanf,
 ) error {
 	c.log = LogDependency.MustGet(c.di)
 	c.backend = WorkerPoolDependency.MustGet(c.di)
+
+	err := job.RegisterHandler(
+		ctx,
+		c.log,
+		c.backend,
+		job.NewPingHandler(c.log),
+	)
+	if err != nil {
+		return err
+	}
 
 	c.backend.Start()
 
@@ -366,34 +378,70 @@ func NewJobDispatcher(di *Container) *JobDispatcherComponent {
 }
 
 func (c *JobDispatcherComponent) Start(
-	ctx context.Context,
+	_ context.Context,
 	_ *koanf.Koanf,
 ) error {
 	log := LogDependency.MustGet(c.di)
 	backend := WorkerPoolDependency.MustGet(c.di)
 
-	err := job.RegisterHandler(
-		ctx,
-		log,
-		backend,
-		job.NewPingJobHandler(log),
-	)
-	if err != nil {
-		return err
-	}
-
 	dispatcher := job.NewDispatcher(log, backend)
 
-	err = dispatcher.Dispatch(
+	JobDispatcherDependency.Set(c.di, dispatcher)
+
+	return nil
+}
+
+type CronSchedulerComponent struct {
+	di *Container
+
+	log       *slog.Logger
+	scheduler *scheduler.CronScheduler
+}
+
+func NewCronScheduler(di *Container) *CronSchedulerComponent {
+	return &CronSchedulerComponent{
+		di: di,
+	}
+}
+
+func (c *CronSchedulerComponent) Start(
+	ctx context.Context,
+	_ *koanf.Koanf,
+) error {
+	c.log = LogDependency.MustGet(c.di)
+	jobDispatcher := JobDispatcherDependency.MustGet(c.di)
+	valkeyClient := ValkeyDependency.MustGet(c.di)
+
+	schedulesRepo := repository.NewJobSchedulesRepository(valkeyClient)
+	cronEngine := cron.New()
+
+	c.scheduler = scheduler.NewCronScheduler(
+		c.log,
+		cronEngine,
+		jobDispatcher,
+		schedulesRepo,
+	)
+
+	err := c.scheduler.Schedule(
 		ctx,
-		job.NewPingJob(),
-		job.DispatchOptions{},
+		"* * * * *",
+		job.NewPing(),
+		scheduler.CronScheduleOptions{},
 	)
 	if err != nil {
 		return err
 	}
 
-	JobDispatcherDependency.Set(c.di, dispatcher)
+	c.scheduler.Start()
+
+	return nil
+}
+
+func (c *CronSchedulerComponent) Stop(ctx context.Context) error {
+	if c.scheduler != nil {
+		c.log.DebugContext(ctx, "shutting down cron scheduler")
+		c.scheduler.Stop(ctx)
+	}
 
 	return nil
 }

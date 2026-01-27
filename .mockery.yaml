@@ -15,6 +15,10 @@ packages:
   umix/internal/job:
     interfaces:
       Handler:
+  umix/internal/scheduler:
+    interfaces:
+      jobDispatcher:
+      jobSchedulesRepository:
   github.com/jackc/pgx/v5:
     interfaces:
       Tx:

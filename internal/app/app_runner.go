@@ -37,6 +37,7 @@ func Run(cfgPath string) error {
 	driveComponent := NewDrive(di)
 	jobBackendComponent, jobExecutorComponent := NewWorkerPoolJobBackend(di)
 	jobDispatcherComponent := NewJobDispatcher(di)
+	cronScheduler := NewCronScheduler(di)
 	serverComponent := NewServer(di)
 
 	app := New(LogDependency.MustGet(di))
@@ -50,15 +51,18 @@ func Run(cfgPath string) error {
 		jobDispatcherComponent,
 		// For now handle all jobs within the same instance.
 		jobExecutorComponent,
+		cronScheduler,
 		serverComponent,
 	)
 
 	// Gracefully stop the app by stopping the specified components one by one.
 	// shutdown_timeout can be set to force stop the app after N second.
 	app.RegisterStopQueue(
-		// Stop accepting new connections and wait for the existing to finish.
+		// Stop accepting new http connections and wait for the existing to finish.
 		serverComponent,
-		// Then stop accepting new jobs and wait for the existing to finish.
+		// Then stop dispatching new cron jobs.
+		cronScheduler,
+		// Then stop handling new jobs and wait for the existing to finish.
 		jobExecutorComponent,
 		// Then stop accepting new db requests and wait for the existing to finish.
 		dbComponent,
