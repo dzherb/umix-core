@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -8,19 +9,31 @@ import (
 
 	"github.com/google/uuid"
 
+	"umix/internal/domain/model"
 	"umix/internal/logger"
 	"umix/internal/service/drive"
 	"umix/internal/transport/rest/api"
 )
 
+type driveService interface {
+	InitMediaUpload(
+		ctx context.Context,
+		params drive.InitMediaUploadParams,
+	) (*model.MediaFileUpload, error)
+	FinalizeMediaUpload(
+		ctx context.Context,
+		params drive.FinalizeMediaUploadParams,
+	) (*model.MediaFile, error)
+}
+
 type MediaHandler struct {
 	log          *slog.Logger
-	driveService *drive.Drive
+	driveService driveService
 }
 
 func NewMediaHandler(
 	log *slog.Logger,
-	driveService *drive.Drive,
+	driveService driveService,
 ) *MediaHandler {
 	return &MediaHandler{
 		log:          log,

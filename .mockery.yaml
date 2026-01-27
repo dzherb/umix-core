@@ -1,3 +1,4 @@
+# see https://vektra.github.io/mockery/latest/configuration/
 template: testify
 dir: "{{.InterfaceDir}}"
 filename: "mocks_test.go"
@@ -15,6 +16,9 @@ packages:
   umix/internal/job:
     interfaces:
       Handler:
+  umix/internal/transport/rest/handler:
+    interfaces:
+      driveService:
   umix/internal/scheduler:
     interfaces:
       jobDispatcher:

@@ -1,7 +1,8 @@
 package handler_test
 
 import (
-	"io"
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,7 +13,6 @@ import (
 
 	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
-	"umix/internal/transport/rest/handler"
 )
 
 type APITestSuite struct {
@@ -32,15 +32,18 @@ func (suite *APITestSuite) SetupSuite() {
 	suite.respValidator = validator.NewValidator(spec)
 }
 
-func (suite *APITestSuite) RecorderAndRequest(
+func (suite *APITestSuite) PreparedRecorderAndRequest(
 	method, path string,
-	body io.Reader,
+	body map[string]any,
 ) (*httptest.ResponseRecorder, *http.Request) {
 	t := suite.T()
 	t.Helper()
 
+	bodyBytes, err := json.Marshal(body)
+	suite.Require().NoError(err)
+
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest(method, path, body)
+	r := httptest.NewRequest(method, path, bytes.NewReader(bodyBytes))
 
 	// setup response validation against the schema
 	_ = suite.respValidator.ForTest(t, w, r)
@@ -48,19 +51,17 @@ func (suite *APITestSuite) RecorderAndRequest(
 	return w, r
 }
 
-func (suite *APITestSuite) TestPing() {
-	ping := handler.NewPingHandler("test")
-
-	w, r := suite.RecorderAndRequest(http.MethodGet, "/ping", nil)
-
+func (suite *APITestSuite) ServeAPI(
+	w http.ResponseWriter,
+	r *http.Request,
+	hi api.HandlerInterface,
+) {
 	h := api.NewHTTPHandler(
 		logger.Noop,
-		handler.NewAPIHandler(ping, nil),
+		hi,
 	)
 
 	h.ServeHTTP(w, r)
-
-	suite.Equal(http.StatusOK, w.Code)
 }
 
 func TestAPISuite(t *testing.T) {
