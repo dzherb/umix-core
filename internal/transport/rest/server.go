@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"reflect"
 	"strconv"
 	"time"
 
@@ -21,20 +20,11 @@ type ServerConfig struct {
 	Host              string
 	Port              int
 	ReadHeaderTimeout time.Duration
-	LogHttpErrors     bool
-}
-
-func (o ServerConfig) Equals(other ServerConfig) bool {
-	return reflect.DeepEqual(o, other)
 }
 
 type APIConfig struct {
 	ResponseTimeout           time.Duration
 	DebugLogProcessedRequests bool
-}
-
-func (o APIConfig) Equals(other APIConfig) bool {
-	return reflect.DeepEqual(o, other)
 }
 
 const apiPrefix = "/api"
@@ -96,9 +86,7 @@ func NewServer(
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 	}
 
-	if cfg.LogHttpErrors {
-		srv.ErrorLog = logger.SlogToStdLog(log, slog.LevelError)
-	}
+	srv.ErrorLog = logger.SlogToStdLog(log, slog.LevelError)
 
 	m := &Server{
 		log: log,

@@ -86,3 +86,26 @@ func TestEnvSource(t *testing.T) { //nolint:paralleltest
 	assert.Equal(t, []string{"15", "16", "23"}, res["slice"])
 	assert.Nil(t, res["not_prefixed"])
 }
+
+func TestBuildSources(t *testing.T) {
+	t.Parallel()
+
+	cfgPaths := []string{
+		"a/b/c.json",
+		"", // should be omitted
+		"../d/e/f.json",
+	}
+
+	sources := config.BuildSources(cfgPaths)
+
+	expectedSourceNames := []string{
+		"defaults",
+		"file",
+		"file",
+		"env",
+	}
+
+	for i, source := range sources {
+		assert.Equal(t, expectedSourceNames[i], source.Name)
+	}
+}

@@ -109,33 +109,59 @@ func TestInitMediaUpload_OK(t *testing.T) {
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
 
-	tx.EXPECT().Commit(mock.Anything).Return(nil)
-	tx.EXPECT().Rollback(mock.Anything).Return(pgx.ErrTxClosed)
+	beginCall := db.EXPECT().
+		BeginTx(mock.Anything, pgx.TxOptions{}).
+		Return(tx, nil).
+		Once()
 
-	db.EXPECT().BeginTx(mock.Anything, pgx.TxOptions{}).Return(tx, nil)
+	commitCall := tx.EXPECT().
+		Commit(mock.Anything).
+		Return(nil).
+		Once().
+		NotBefore(beginCall)
 
-	repo.EXPECT().CreateUploading(
-		mock.Anything,
-		repository.CreateUploadingMediaFileParams{
-			UserID:    userID,
-			MimeType:  mimeType,
-			SizeBytes: size,
-		},
-	).Return(mediaFromDB, nil)
+	tx.EXPECT().
+		Rollback(mock.Anything).
+		Return(pgx.ErrTxClosed).
+		Once().
+		NotBefore(commitCall)
 
-	s3.EXPECT().Presign(
-		mock.Anything,
-		http.MethodPut,
-		drive.MediaFilesBucketName,
-		drive.MediaFileObjectKey(mediaFromDB),
-		drive.MediaFileUploadLinkTTL,
-		url.Values(nil),
-		mock.Anything,
-	).RunAndReturn(func(_ context.Context, _ string, bucket string, key string, _ time.Duration, _ url.Values, _ http.Header) (*url.URL, error) {
-		return url.Parse(
-			fmt.Sprintf("http://cdn.example.com/%s/%s", bucket, key),
+	repo.EXPECT().
+		CreateUploading(
+			mock.Anything,
+			repository.CreateUploadingMediaFileParams{
+				UserID:    userID,
+				MimeType:  mimeType,
+				SizeBytes: size,
+			},
+		).
+		Return(mediaFromDB, nil)
+
+	s3.EXPECT().
+		Presign(
+			mock.Anything,
+			http.MethodPut,
+			drive.MediaFilesBucketName,
+			drive.MediaFileObjectKey(mediaFromDB),
+			drive.MediaFileUploadLinkTTL,
+			url.Values(nil),
+			mock.Anything,
+		).
+		RunAndReturn(
+			func(
+				_ context.Context,
+				_ string,
+				bucket string,
+				key string,
+				_ time.Duration,
+				_ url.Values,
+				_ http.Header,
+			) (*url.URL, error) {
+				return url.Parse(
+					fmt.Sprintf("http://cdn.example.com/%s/%s", bucket, key),
+				)
+			},
 		)
-	})
 
 	driveService := drive.New(logger.Noop, s3, db, repo)
 
@@ -175,9 +201,8 @@ func TestInitMediaUpload_CreateUploadingFails(t *testing.T) {
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
 
-	tx.EXPECT().Rollback(mock.Anything).Return(nil)
-
 	db.EXPECT().BeginTx(mock.Anything, pgx.TxOptions{}).Return(tx, nil)
+	tx.EXPECT().Rollback(mock.Anything).Return(nil)
 
 	dbErr := errors.New("db failure")
 
@@ -229,9 +254,8 @@ func TestInitMediaUpload_PresignFails(t *testing.T) {
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
 
-	tx.EXPECT().Rollback(mock.Anything).Return(nil)
-
 	db.EXPECT().BeginTx(mock.Anything, pgx.TxOptions{}).Return(tx, nil)
+	tx.EXPECT().Rollback(mock.Anything).Return(nil)
 
 	repo.EXPECT().CreateUploading(
 		mock.Anything,
@@ -293,13 +317,21 @@ func TestFinalizeMediaUpload_OK(t *testing.T) {
 		SizeBytes: size,
 	}
 
-	db.
-		EXPECT().
+	db.EXPECT().
 		BeginTx(mock.Anything, mock.Anything).
-		Return(tx, nil)
+		Return(tx, nil).
+		Once()
 
-	tx.EXPECT().Commit(mock.Anything).Return(nil)
-	tx.EXPECT().Rollback(mock.Anything).Return(pgx.ErrTxClosed)
+	commitCall := tx.EXPECT().
+		Commit(mock.Anything).
+		Return(nil).
+		Once()
+
+	tx.EXPECT().
+		Rollback(mock.Anything).
+		Return(pgx.ErrTxClosed).
+		Once().
+		NotBefore(commitCall)
 
 	repo.
 		EXPECT().
@@ -364,8 +396,7 @@ func TestFinalizeMediaUpload_MediaNotFound(t *testing.T) {
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
 
-	db.
-		EXPECT().
+	db.EXPECT().
 		BeginTx(mock.Anything, mock.Anything).
 		Return(tx, nil)
 

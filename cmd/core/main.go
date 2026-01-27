@@ -19,7 +19,8 @@ func main() {
 
 	flag.Parse()
 
-	err := app.Run(cfgFilePath)
+	// For now accepting only one config file is enough
+	err := app.Run([]string{cfgFilePath})
 	if err != nil {
 		log.Fatal(err)
 	}

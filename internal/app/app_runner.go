@@ -10,7 +10,7 @@ import (
 	"umix/internal/infra/config"
 )
 
-func Run(cfgPath string) error {
+func Run(cfgPaths []string) error {
 	ctx, stop := signal.NotifyContext(
 		context.Background(),
 		os.Interrupt,
@@ -21,7 +21,7 @@ func Run(cfgPath string) error {
 
 	di := NewContainer()
 
-	cfg, err := config.Load(cfgPath)
+	cfg, err := config.Load(cfgPaths)
 	if err != nil {
 		return fmt.Errorf("error loading config: %w", err)
 	}

@@ -2,27 +2,19 @@ package config
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/knadh/koanf/v2"
 )
 
-func Load(cfgPath string) (*koanf.Koanf, error) {
-	sources := []*Source{
-		// order matters, keys can be overridden
-		DefaultsSource(),
-		FileSource(cfgPath),
-		EnvSource(),
+func Load(cfgPaths []string) (*koanf.Koanf, error) {
+	if len(cfgPaths) == 0 {
+		return nil, fmt.Errorf("no config file provided")
 	}
 
-	sources = slices.DeleteFunc(sources, func(s *Source) bool {
-		return s == nil
-	})
-
-	return LoadFromSources(sources...)
+	return loadFromSources(buildSources(cfgPaths)...)
 }
 
-func LoadFromSources(sources ...*Source) (*koanf.Koanf, error) {
+func loadFromSources(sources ...*Source) (*koanf.Koanf, error) {
 	var k = koanf.New(KeysDelimiter)
 
 	for _, s := range sources {
@@ -36,4 +28,23 @@ func LoadFromSources(sources ...*Source) (*koanf.Koanf, error) {
 	}
 
 	return k, nil
+}
+
+func buildSources(cfgPaths []string) []*Source {
+	var fileSources []*Source
+
+	for _, cfgPath := range cfgPaths {
+		if cfgPath != "" {
+			fileSources = append(fileSources, FileSource(cfgPath))
+		}
+	}
+
+	var sources []*Source
+
+	// order matters, keys can be overridden
+	sources = append(sources, DefaultsSource())
+	sources = append(sources, fileSources...)
+	sources = append(sources, EnvSource())
+
+	return sources
 }

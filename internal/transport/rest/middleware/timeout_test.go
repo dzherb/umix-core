@@ -106,6 +106,8 @@ func TestTimeout_WritesBeforeAndAfterTimeout(t *testing.T) {
 
 			<-r.Context().Done()
 
+			time.Sleep(10 * time.Millisecond)
+
 			_, err = w.Write([]byte("after"))
 			assert.NoError(t, err)
 
@@ -163,6 +165,8 @@ func TestTimeout_PanicAfterTimeout(t *testing.T) {
 			defer close(done)
 
 			<-r.Context().Done()
+
+			time.Sleep(10 * time.Millisecond)
 
 			panic("oops")
 		}),

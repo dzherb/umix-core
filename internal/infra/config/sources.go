@@ -26,10 +26,6 @@ var DefaultsSource = func() *Source {
 }
 
 func FileSource(path string) *Source {
-	if path == "" {
-		return nil
-	}
-
 	provider := file.Provider(path)
 
 	return &Source{

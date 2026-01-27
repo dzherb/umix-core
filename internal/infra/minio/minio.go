@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"reflect"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -15,10 +14,6 @@ type Config struct {
 	AccessKey string
 	SecretKey string
 	UseSSL    bool
-}
-
-func (c Config) Equals(other Config) bool {
-	return reflect.DeepEqual(c, other)
 }
 
 var bucketsToCreate = []string{

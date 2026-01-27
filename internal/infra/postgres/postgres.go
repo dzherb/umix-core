@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"reflect"
 	"strconv"
 	"time"
 
@@ -13,10 +12,6 @@ import (
 type Config struct {
 	DSN              string
 	StatementTimeout time.Duration
-}
-
-func (c Config) Equals(other Config) bool {
-	return reflect.DeepEqual(c, other)
 }
 
 func NewPool(

@@ -80,7 +80,6 @@ func serverConfig(k *koanf.Koanf) (rest.ServerConfig, error) {
 		hostKey              = "web_server.host"
 		portKey              = "web_server.port"
 		readHeaderTimeoutKey = "web_server.read_header_timeout"
-		logHttpErrorsKey     = "web_server.log_http_errors"
 	)
 
 	var cfg rest.ServerConfig
@@ -96,7 +95,6 @@ func serverConfig(k *koanf.Koanf) (rest.ServerConfig, error) {
 	}
 
 	cfg.ReadHeaderTimeout = k.Duration(readHeaderTimeoutKey)
-	cfg.LogHttpErrors = k.Bool(logHttpErrorsKey)
 
 	return cfg, nil
 }
