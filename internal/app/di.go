@@ -5,9 +5,9 @@ import (
 	"sync"
 )
 
-// Container is a map that contains initialized runtime dependencies.
+// Container contains initialized runtime dependencies.
 //
-// It's meant to simplify the app bootstrap process
+// It's supposed to simplify the app startup process
 // and should not be directly accessed outside a component's Start method.
 type Container sync.Map
 
@@ -17,17 +17,31 @@ func NewContainer() *Container {
 
 type DependencyKey string
 
-func StoreDependency[T any](c *Container, key DependencyKey, value T) {
-	(*sync.Map)(c).Store(key, value)
+type Dependency[T any] struct {
+	key DependencyKey
 }
 
-func GetDependency[T any](c *Container, key DependencyKey) (T, bool) {
-	v, found := (*sync.Map)(c).Load(key)
+func DefineDependency[T any](key DependencyKey) *Dependency[T] {
+	return &Dependency[T]{
+		key: key,
+	}
+}
+
+func (d *Dependency[T]) Set(di *Container, value T) {
+	(*sync.Map)(di).Store(d.key, value)
+}
+
+func (d *Dependency[T]) Get(di *Container) (T, bool) {
+	v, found := (*sync.Map)(di).Load(d.key)
 	if found {
 		res, ok := v.(T)
 		if !ok {
 			panic(
-				fmt.Sprintf("di: unexpected type %T under the key %s", v, key),
+				fmt.Sprintf(
+					"di: unexpected type %T under the key %s",
+					v,
+					d.key,
+				),
 			)
 		}
 
@@ -39,17 +53,17 @@ func GetDependency[T any](c *Container, key DependencyKey) (T, bool) {
 	return zero, false
 }
 
-// MustGetDependency retrieves a dependency from a container or panics.
+// MustGet retrieves a dependency from a container or panics.
 // It's only meant to be used inside a component's Start method.
-func MustGetDependency[T any](c *Container, key DependencyKey) T {
-	v, ok := GetDependency[T](c, key)
+func (d *Dependency[T]) MustGet(di *Container) T {
+	v, ok := d.Get(di)
 
 	if !ok {
 		panic(
 			fmt.Sprintf(
 				"di: key '%s' not found "+
 					"(most likely the dependency is accessed before its initialization)",
-				key,
+				d.key,
 			),
 		)
 	}

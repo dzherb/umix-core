@@ -32,7 +32,7 @@ func TestImmediateBackend_PayloadPassed(t *testing.T) {
 
 	require.NoError(t, err)
 
-	err = b.Enqueue(
+	err = b.Dispatch(
 		context.Background(),
 		job.Message{
 			Key:     "job.test",
@@ -61,7 +61,7 @@ func TestImmediateBackend_ContextPassed(t *testing.T) {
 
 	require.NoError(t, err)
 
-	err = b.Enqueue(
+	err = b.Dispatch(
 		ctx,
 		job.Message{
 			Key: "job.test",
@@ -90,7 +90,7 @@ func TestImmediateBackend_NoHandler(t *testing.T) {
 
 	b := job.NewImmediateBackend()
 
-	err := b.Enqueue(
+	err := b.Dispatch(
 		context.Background(),
 		job.Message{
 			Key: "job.unknown",

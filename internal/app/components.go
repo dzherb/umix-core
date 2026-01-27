@@ -8,9 +8,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/knadh/koanf/v2"
+	"github.com/valkey-io/valkey-go"
 
 	minioInfra "umix/internal/infra/minio"
 	postgresInfra "umix/internal/infra/postgres"
+	valkeyInfra "umix/internal/infra/valkey"
 	"umix/internal/job"
 	"umix/internal/logger"
 	"umix/internal/repository"
@@ -27,13 +29,14 @@ type Stopper interface {
 	Stop(ctx context.Context) error
 }
 
-const (
-	InstanceDependencyKey   DependencyKey = "instance"
-	LogDependencyKey        DependencyKey = "log"
-	DBDependencyKey         DependencyKey = "db"
-	DriveDependencyKey      DependencyKey = "drive"
-	WorkerPoolJobBackendKey DependencyKey = "worker_pool"
-	JobDispatcherKey        DependencyKey = "job_dispatcher"
+var (
+	InstanceDependency      = DefineDependency[string]("instance")
+	LogDependency           = DefineDependency[*slog.Logger]("log")
+	DBDependency            = DefineDependency[*pgxpool.Pool]("db")
+	ValkeyDependency        = DefineDependency[valkey.Client]("valkey")
+	DriveDependency         = DefineDependency[*drive.Drive]("drive")
+	WorkerPoolDependency    = DefineDependency[*job.WorkerPoolBackend]("wp")
+	JobDispatcherDependency = DefineDependency[*job.Dispatcher]("dispatcher")
 )
 
 type InstanceComponent struct {
@@ -47,7 +50,7 @@ func NewInstance(di *Container) *InstanceComponent {
 }
 
 func (c *InstanceComponent) Start(ctx context.Context, _ *koanf.Koanf) error {
-	StoreDependency(c.di, InstanceDependencyKey, Instance(ctx))
+	InstanceDependency.Set(c.di, Instance(ctx))
 
 	return nil
 }
@@ -78,7 +81,7 @@ func (c *LogComponent) Start(_ context.Context, cfg *koanf.Koanf) error {
 
 	log := slog.New(logger.NewTraceContextHandler(h))
 
-	StoreDependency(c.di, LogDependencyKey, log)
+	LogDependency.Set(c.di, log)
 
 	return nil
 }
@@ -86,8 +89,8 @@ func (c *LogComponent) Start(_ context.Context, cfg *koanf.Koanf) error {
 type DBComponent struct {
 	di *Container
 
-	db  *pgxpool.Pool
-	log *slog.Logger
+	pool *pgxpool.Pool
+	log  *slog.Logger
 }
 
 func NewDB(di *Container) *DBComponent {
@@ -107,7 +110,7 @@ func (c *DBComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	c.log = MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
+	c.log = LogDependency.MustGet(c.di)
 
 	tracer := postgresInfra.NewQueryTracer(c.log, lvl)
 
@@ -125,17 +128,65 @@ func (c *DBComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	c.db = pool
+	c.pool = pool
 
-	StoreDependency(c.di, DBDependencyKey, pool)
+	DBDependency.Set(c.di, pool)
 
 	return nil
 }
 
 func (c *DBComponent) Stop(ctx context.Context) error {
-	if c.db != nil {
+	if c.pool != nil {
 		c.log.DebugContext(ctx, "closing postgres connection pool")
-		c.db.Close()
+		c.pool.Close()
+	}
+
+	return nil
+}
+
+type ValkeyComponent struct {
+	di *Container
+
+	log    *slog.Logger
+	client valkey.Client
+}
+
+func NewValkey(di *Container) *ValkeyComponent {
+	return &ValkeyComponent{
+		di: di,
+	}
+}
+
+func (c *ValkeyComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
+	valkeyCfg, err := valkeyConfig(cfg)
+	if err != nil {
+		return err
+	}
+
+	client, err := valkeyInfra.NewClient(valkeyCfg)
+	if err != nil {
+		return err
+	}
+
+	err = client.Do(ctx, client.B().Ping().Build()).Error()
+	if err != nil {
+		return fmt.Errorf("ping valkey: %w", err)
+	}
+
+	c.log = LogDependency.MustGet(c.di)
+	c.log.DebugContext(ctx, "valkey ping is successful")
+
+	c.client = client
+
+	ValkeyDependency.Set(c.di, client)
+
+	return nil
+}
+
+func (c *ValkeyComponent) Stop(ctx context.Context) error {
+	if c.client != nil {
+		c.log.DebugContext(ctx, "closing valkey connection")
+		c.client.Close()
 	}
 
 	return nil
@@ -158,9 +209,9 @@ func (c *ServerComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	c.log = MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
-	instance := MustGetDependency[string](c.di, InstanceDependencyKey)
-	driveService := MustGetDependency[*drive.Drive](c.di, DriveDependencyKey)
+	c.log = LogDependency.MustGet(c.di)
+	instance := InstanceDependency.MustGet(c.di)
+	driveService := DriveDependency.MustGet(c.di)
 
 	h := rest.RootHandler(
 		c.log,
@@ -214,8 +265,8 @@ func (c *DriveComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	log := MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
-	db := MustGetDependency[*pgxpool.Pool](c.di, DBDependencyKey)
+	log := LogDependency.MustGet(c.di)
+	db := DBDependency.MustGet(c.di)
 
 	minioClient, err := minioInfra.NewMinioClient(
 		ctx,
@@ -226,9 +277,8 @@ func (c *DriveComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
-	StoreDependency(
+	DriveDependency.Set(
 		c.di,
-		DriveDependencyKey,
 		drive.New(
 			log,
 			drive.NewS3Client(minioClient),
@@ -275,11 +325,11 @@ func (c *WorkerPoolJobBackendComponent) Start(
 		queueSize = 500
 	)
 
-	log := MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
+	log := LogDependency.MustGet(c.di)
 
 	backend := job.NewWorkerPoolBackend(log, workers, queueSize)
 
-	StoreDependency(c.di, WorkerPoolJobBackendKey, backend)
+	WorkerPoolDependency.Set(c.di, backend)
 
 	return nil
 }
@@ -288,11 +338,8 @@ func (c *WorkerPoolJobExecutorComponent) Start(
 	_ context.Context,
 	_ *koanf.Koanf,
 ) error {
-	c.log = MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
-	c.backend = MustGetDependency[*job.WorkerPoolBackend](
-		c.di,
-		WorkerPoolJobBackendKey,
-	)
+	c.log = LogDependency.MustGet(c.di)
+	c.backend = WorkerPoolDependency.MustGet(c.di)
 
 	c.backend.Start()
 
@@ -322,33 +369,31 @@ func (c *JobDispatcherComponent) Start(
 	ctx context.Context,
 	_ *koanf.Koanf,
 ) error {
-	log := MustGetDependency[*slog.Logger](c.di, LogDependencyKey)
-	backend := MustGetDependency[*job.WorkerPoolBackend](
-		c.di,
-		WorkerPoolJobBackendKey,
-	)
+	log := LogDependency.MustGet(c.di)
+	backend := WorkerPoolDependency.MustGet(c.di)
 
-	dispatcher := job.NewDispatcher(log, backend)
-
-	err := job.RegisterJobHandler(
+	err := job.RegisterHandler(
 		ctx,
-		dispatcher,
+		log,
+		backend,
 		job.NewPingJobHandler(log),
 	)
 	if err != nil {
 		return err
 	}
 
-	err = dispatcher.Enqueue(
+	dispatcher := job.NewDispatcher(log, backend)
+
+	err = dispatcher.Dispatch(
 		ctx,
 		job.NewPingJob(),
-		job.EnqueueOptions{},
+		job.DispatchOptions{},
 	)
 	if err != nil {
 		return err
 	}
 
-	StoreDependency(c.di, JobDispatcherKey, dispatcher)
+	JobDispatcherDependency.Set(c.di, dispatcher)
 
 	return nil
 }

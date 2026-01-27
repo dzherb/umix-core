@@ -33,7 +33,7 @@ func TestWorkerPoolBackend_EnqueueAndHandle(t *testing.T) {
 	b.Start()
 	defer b.Stop(context.Background())
 
-	err = b.Enqueue(
+	err = b.Dispatch(
 		context.Background(),
 		job.Message{
 			Key: "job",
@@ -86,7 +86,7 @@ func TestWorkerPoolBackend_MultipleWorkers(t *testing.T) {
 	defer b.Stop(context.Background())
 
 	for range 8 {
-		require.NoError(t, b.Enqueue(
+		require.NoError(t, b.Dispatch(
 			context.Background(),
 			job.Message{
 				Key: "job",
@@ -149,7 +149,7 @@ func TestWorkerPoolBackend_EnqueueAfterStop(t *testing.T) {
 
 	b.Stop(context.Background())
 
-	err := b.Enqueue(context.Background(), job.Message{
+	err := b.Dispatch(context.Background(), job.Message{
 		Key: "job",
 	})
 
@@ -176,7 +176,7 @@ func TestWorkerPoolBackend_GracefulStop(t *testing.T) {
 
 	b.Start()
 
-	err = b.Enqueue(context.Background(), job.Message{
+	err = b.Dispatch(context.Background(), job.Message{
 		Key: "job",
 	})
 
@@ -215,7 +215,7 @@ func TestWorkerPoolBackend_ForcedStopCancelsContext(t *testing.T) {
 
 	b.Start()
 
-	err = b.Enqueue(
+	err = b.Dispatch(
 		context.Background(),
 		job.Message{
 			Key: "job",

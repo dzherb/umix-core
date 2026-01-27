@@ -21,8 +21,11 @@
     "postgres": {
       "dsn": "postgres://postgres:password@localhost:5432/postgres?sslmode=disable",
       "trace_level": "info",
-      "statement_timeout": "10s"
+      "statement_timeout": "5s"
     }
+  },
+  "valkey": {
+    "dsn": "redis://localhost:6379"
   },
   "s3_storage": {
     "endpoint": "localhost:9000",

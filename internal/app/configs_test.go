@@ -38,6 +38,7 @@ func TestConfigParsers_NoErrorsOnValidInput(t *testing.T) {
 		wrapParserNoErr(app.APIConfig),
 		wrapParser(app.PostgresTraceLevel),
 		wrapParser(app.PostgresConfig),
+		wrapParser(app.ValkeyConfig),
 		wrapParser(app.S3Config),
 	}
 

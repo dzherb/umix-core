@@ -5,37 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"runtime/debug"
 
 	"github.com/google/uuid"
 
 	"umix/internal/logger"
 )
-
-type Message struct {
-	Key      Key
-	Payload  []byte
-	TraceID  uuid.UUID
-	Priority int
-}
-
-// Backend defines a pluggable backend for job dispatching.
-type Backend interface {
-	RegisterHandler(
-		ctx context.Context,
-		key Key,
-		handler func(context.Context, Message),
-	) error
-
-	Enqueue(
-		ctx context.Context,
-		msg Message,
-	) error
-}
-
-type EnqueueOptions struct {
-	Priority int
-}
 
 // Dispatcher is a facade responsible for job serialization and routing.
 type Dispatcher struct {
@@ -53,76 +27,14 @@ func NewDispatcher(
 	}
 }
 
-// RegisterJobHandler registers a typed job handler for a specific job kind.
-// The handler execution is protected from panics and enriched with
-// trace ID context derived from the job message.
-//
-// Note: This function is defined outside of Dispatcher due to current
-// Go generics limitations (methods cannot have independent type parameters).
-func RegisterJobHandler[T Job](
-	ctx context.Context,
-	dispatcher *Dispatcher,
-	handler Handler[T],
-) error {
-	jobKey := (*new(T)).Key()
-
-	return dispatcher.backend.RegisterHandler(
-		ctx,
-		jobKey,
-		func(ctx context.Context, msg Message) {
-			log := dispatcher.log.With(
-				slog.String(
-					"job", string(jobKey),
-				),
-			)
-
-			ctxWithTraceID := logger.ContextWithTraceID(
-				ctx,
-				msg.TraceID,
-			)
-
-			defer func() {
-				if r := recover(); r != nil {
-					log.ErrorContext(
-						ctxWithTraceID,
-						"panic while handling a job",
-						slog.String("panic", fmt.Sprintf("%v", r)),
-						slog.String("stack", string(debug.Stack())),
-					)
-				}
-			}()
-
-			var payload T
-
-			if err := json.Unmarshal(msg.Payload, &payload); err != nil {
-				log.ErrorContext(
-					ctxWithTraceID,
-					"error unmarshalling job payload",
-					logger.ErrorAttr(err),
-				)
-
-				return
-			}
-
-			err := handler.Handle(
-				ctxWithTraceID,
-				payload,
-			)
-			if err != nil {
-				log.ErrorContext(
-					ctxWithTraceID,
-					"error handling a job",
-					logger.ErrorAttr(err),
-				)
-			}
-		},
-	)
+type DispatchOptions struct {
+	Priority int
 }
 
-func (m *Dispatcher) Enqueue(
+func (m *Dispatcher) Dispatch(
 	ctx context.Context,
 	job Job,
-	opts EnqueueOptions,
+	opts DispatchOptions,
 ) error {
 	payload, err := json.Marshal(job)
 	if err != nil {
@@ -141,7 +53,7 @@ func (m *Dispatcher) Enqueue(
 		)
 	}
 
-	return m.backend.Enqueue(
+	return m.backend.Dispatch(
 		ctx,
 		Message{
 			Key:      job.Key(),

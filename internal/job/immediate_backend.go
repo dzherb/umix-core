@@ -35,7 +35,7 @@ func (b *ImmediateBackend) RegisterHandler(
 	return nil
 }
 
-func (b *ImmediateBackend) Enqueue(
+func (b *ImmediateBackend) Dispatch(
 	ctx context.Context,
 	msg Message,
 ) error {

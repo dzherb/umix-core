@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -33,16 +32,18 @@ func Run(cfgPath string) error {
 	_ = logComponent.Start(context.TODO(), cfg)
 
 	instanceComponent := NewInstance(di)
+	valkeyComponent := NewValkey(di)
 	dbComponent := NewDB(di)
 	driveComponent := NewDrive(di)
 	jobBackendComponent, jobExecutorComponent := NewWorkerPoolJobBackend(di)
 	jobDispatcherComponent := NewJobDispatcher(di)
 	serverComponent := NewServer(di)
 
-	app := New(MustGetDependency[*slog.Logger](di, LogDependencyKey))
+	app := New(LogDependency.MustGet(di))
 
 	app.RegisterStartQueue(
 		instanceComponent,
+		valkeyComponent,
 		dbComponent,
 		driveComponent,
 		jobBackendComponent,
@@ -61,6 +62,8 @@ func Run(cfgPath string) error {
 		jobExecutorComponent,
 		// Then stop accepting new db requests and wait for the existing to finish.
 		dbComponent,
+		// Finally, close the cache.
+		valkeyComponent,
 	)
 
 	return app.Run(ctx, cfg)

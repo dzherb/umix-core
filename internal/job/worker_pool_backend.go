@@ -109,7 +109,7 @@ func (b *WorkerPoolBackend) RegisterHandler(
 	return nil
 }
 
-func (b *WorkerPoolBackend) Enqueue(
+func (b *WorkerPoolBackend) Dispatch(
 	ctx context.Context,
 	msg Message,
 ) (err error) {

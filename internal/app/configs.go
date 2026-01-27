@@ -10,6 +10,7 @@ import (
 	"umix/internal/infra/logger"
 	"umix/internal/infra/minio"
 	"umix/internal/infra/postgres"
+	"umix/internal/infra/valkey"
 	"umix/internal/transport/rest"
 )
 
@@ -139,6 +140,21 @@ func postgresConfig(k *koanf.Koanf) (postgres.Config, error) {
 	}
 
 	cfg.StatementTimeout = k.Duration(statementTimeoutKey)
+
+	return cfg, nil
+}
+
+func valkeyConfig(k *koanf.Koanf) (valkey.Config, error) {
+	const (
+		dsnKey = "valkey.dsn"
+	)
+
+	var cfg valkey.Config
+
+	cfg.DSN = k.String(dsnKey)
+	if cfg.DSN == "" {
+		return cfg, valueRequiredError(dsnKey)
+	}
 
 	return cfg, nil
 }
