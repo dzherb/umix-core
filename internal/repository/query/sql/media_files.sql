@@ -10,13 +10,14 @@ VALUES ($1, 'uploading', $2, $3) RETURNING *;
 -- name: UpdateMediaFileStatus :one
 UPDATE media_files
 SET status = sqlc.arg('to')
-WHERE id = $1 AND status = sqlc.arg('from') RETURNING *;
+WHERE id = $1
+  AND status = sqlc.arg('from') RETURNING *;
 
--- name: FindReadyMediaFileByID :one
+-- name: FindMediaFileByID :one
 SELECT *
 FROM media_files
 WHERE id = $1
-  AND status = 'ready';
+  AND status = $2;
 
 -- name: LockUploadingMediaFile :one
 SELECT *
@@ -25,7 +26,15 @@ WHERE id = $1
   AND status = 'uploading'
 FOR UPDATE;
 
--- name: DeleteMediaFile :exec
-DELETE
+-- name: FetchMediaFilesForCleanup :many
+SELECT *
 FROM media_files
-WHERE id = $1;
+WHERE status = sqlc.arg('status')
+  AND created_at < sqlc.arg('createdBefore')
+  AND id > sqlc.arg('lastID')
+ORDER BY id
+LIMIT sqlc.arg('limit');
+
+-- name: BatchDeleteMediaFiles :exec
+DELETE FROM media_files
+WHERE id = any(sqlc.arg('ids')::UUID[]);

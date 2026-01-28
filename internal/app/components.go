@@ -15,6 +15,8 @@ import (
 	postgresInfra "umix/internal/infra/postgres"
 	valkeyInfra "umix/internal/infra/valkey"
 	"umix/internal/job"
+	jobHandler "umix/internal/job/handler"
+	"umix/internal/job/jobdef"
 	"umix/internal/logger"
 	"umix/internal/repository"
 	"umix/internal/scheduler"
@@ -37,6 +39,7 @@ var (
 	DBDependency            = DefineDependency[*pgxpool.Pool]("db")
 	ValkeyDependency        = DefineDependency[valkey.Client]("valkey")
 	DriveDependency         = DefineDependency[*drive.Drive]("drive")
+	CleanerDependency       = DefineDependency[*drive.Cleaner]("cleaner")
 	WorkerPoolDependency    = DefineDependency[*job.WorkerPoolBackend]("wp")
 	JobDispatcherDependency = DefineDependency[*job.Dispatcher]("dispatcher")
 )
@@ -279,14 +282,17 @@ func (c *DriveComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		return err
 	}
 
+	s3Client := drive.NewS3Client(minioClient)
+	mediaRepo := repository.NewMediaFilesRepository(db)
+
 	DriveDependency.Set(
 		c.di,
-		drive.New(
-			log,
-			drive.NewS3Client(minioClient),
-			db,
-			repository.NewMediaFilesRepository(db),
-		),
+		drive.New(log, s3Client, db, mediaRepo),
+	)
+
+	CleanerDependency.Set(
+		c.di,
+		drive.NewCleaner(log, mediaRepo, s3Client),
 	)
 
 	return nil
@@ -347,7 +353,19 @@ func (c *WorkerPoolJobExecutorComponent) Start(
 		ctx,
 		c.log,
 		c.backend,
-		job.NewPingHandler(c.log),
+		jobHandler.NewPingHandler(c.log),
+	)
+	if err != nil {
+		return err
+	}
+
+	err = job.RegisterHandler(
+		ctx,
+		c.log,
+		c.backend,
+		jobHandler.NewCleanupExpiredUploadsHandler(
+			CleanerDependency.MustGet(c.di),
+		),
 	)
 	if err != nil {
 		return err
@@ -425,7 +443,17 @@ func (c *CronSchedulerComponent) Start(
 	err := c.scheduler.Schedule(
 		ctx,
 		"* * * * *",
-		job.NewPing(),
+		&jobdef.Ping{OK: true},
+		scheduler.CronScheduleOptions{},
+	)
+	if err != nil {
+		return err
+	}
+
+	err = c.scheduler.Schedule(
+		ctx,
+		"30 * * * *",
+		&jobdef.CleanupExpiredUploads{},
 		scheduler.CronScheduleOptions{},
 	)
 	if err != nil {

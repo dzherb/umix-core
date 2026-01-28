@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -68,18 +67,11 @@ func (h *MediaHandler) InitMediaUpload(
 	}
 
 	return api.InitMediaUploadResponse{
-		UploadID: upload.UploadID,
-		Upload: struct {
-			ExpiresAt time.Time         `json:"expires_at"`
-			Headers   map[string]string `json:"headers"`
-			Method    string            `json:"method"`
-			URL       string            `json:"url"`
-		}{
-			URL:       upload.Upload.URL,
-			Method:    upload.Upload.Method,
-			Headers:   upload.Upload.Headers,
-			ExpiresAt: upload.Upload.ExpiresAt.UTC(),
-		},
+		UploadID:  upload.UploadID,
+		URL:       upload.Upload.URL,
+		Method:    upload.Upload.Method,
+		Headers:   upload.Upload.Headers,
+		ExpiresAt: upload.Upload.ExpiresAt.UTC(),
 	}, nil
 }
 
@@ -103,7 +95,7 @@ func (h *MediaHandler) FinalizeMediaUpload(
 			return nil, api.NewErrorResponse(
 				http.StatusNotFound,
 				api.EntityNotFoundErrorType,
-				"Upload not found: either it's already finalized or not initiated",
+				"Upload not found. It could be expired or already finalized",
 			)
 		}
 

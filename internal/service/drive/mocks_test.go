@@ -8,6 +8,7 @@ import (
 	"context"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/minio/minio-go/v7"
 	mock "github.com/stretchr/testify/mock"
 	"io"
 	"net/http"
@@ -139,6 +140,63 @@ func (_m *mockMediaFilesRepository) EXPECT() *mockMediaFilesRepository_Expecter 
 	return &mockMediaFilesRepository_Expecter{mock: &_m.Mock}
 }
 
+// BatchDelete provides a mock function for the type mockMediaFilesRepository
+func (_mock *mockMediaFilesRepository) BatchDelete(ctx context.Context, ids []uuid.UUID) error {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for BatchDelete")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// mockMediaFilesRepository_BatchDelete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BatchDelete'
+type mockMediaFilesRepository_BatchDelete_Call struct {
+	*mock.Call
+}
+
+// BatchDelete is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []uuid.UUID
+func (_e *mockMediaFilesRepository_Expecter) BatchDelete(ctx interface{}, ids interface{}) *mockMediaFilesRepository_BatchDelete_Call {
+	return &mockMediaFilesRepository_BatchDelete_Call{Call: _e.mock.On("BatchDelete", ctx, ids)}
+}
+
+func (_c *mockMediaFilesRepository_BatchDelete_Call) Run(run func(ctx context.Context, ids []uuid.UUID)) *mockMediaFilesRepository_BatchDelete_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].([]uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *mockMediaFilesRepository_BatchDelete_Call) Return(err error) *mockMediaFilesRepository_BatchDelete_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *mockMediaFilesRepository_BatchDelete_Call) RunAndReturn(run func(ctx context.Context, ids []uuid.UUID) error) *mockMediaFilesRepository_BatchDelete_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateUploading provides a mock function for the type mockMediaFilesRepository
 func (_mock *mockMediaFilesRepository) CreateUploading(ctx context.Context, params repository.CreateUploadingMediaFileParams) (*model.MediaFile, error) {
 	ret := _mock.Called(ctx, params)
@@ -203,6 +261,74 @@ func (_c *mockMediaFilesRepository_CreateUploading_Call) Return(mediaFile *model
 }
 
 func (_c *mockMediaFilesRepository_CreateUploading_Call) RunAndReturn(run func(ctx context.Context, params repository.CreateUploadingMediaFileParams) (*model.MediaFile, error)) *mockMediaFilesRepository_CreateUploading_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// FetchForCleanup provides a mock function for the type mockMediaFilesRepository
+func (_mock *mockMediaFilesRepository) FetchForCleanup(ctx context.Context, params repository.FetchForCleanupParams) ([]*model.MediaFile, error) {
+	ret := _mock.Called(ctx, params)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FetchForCleanup")
+	}
+
+	var r0 []*model.MediaFile
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repository.FetchForCleanupParams) ([]*model.MediaFile, error)); ok {
+		return returnFunc(ctx, params)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repository.FetchForCleanupParams) []*model.MediaFile); ok {
+		r0 = returnFunc(ctx, params)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*model.MediaFile)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repository.FetchForCleanupParams) error); ok {
+		r1 = returnFunc(ctx, params)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// mockMediaFilesRepository_FetchForCleanup_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FetchForCleanup'
+type mockMediaFilesRepository_FetchForCleanup_Call struct {
+	*mock.Call
+}
+
+// FetchForCleanup is a helper method to define mock.On call
+//   - ctx context.Context
+//   - params repository.FetchForCleanupParams
+func (_e *mockMediaFilesRepository_Expecter) FetchForCleanup(ctx interface{}, params interface{}) *mockMediaFilesRepository_FetchForCleanup_Call {
+	return &mockMediaFilesRepository_FetchForCleanup_Call{Call: _e.mock.On("FetchForCleanup", ctx, params)}
+}
+
+func (_c *mockMediaFilesRepository_FetchForCleanup_Call) Run(run func(ctx context.Context, params repository.FetchForCleanupParams)) *mockMediaFilesRepository_FetchForCleanup_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repository.FetchForCleanupParams
+		if args[1] != nil {
+			arg1 = args[1].(repository.FetchForCleanupParams)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *mockMediaFilesRepository_FetchForCleanup_Call) Return(mediaFiles []*model.MediaFile, err error) *mockMediaFilesRepository_FetchForCleanup_Call {
+	_c.Call.Return(mediaFiles, err)
+	return _c
+}
+
+func (_c *mockMediaFilesRepository_FetchForCleanup_Call) RunAndReturn(run func(ctx context.Context, params repository.FetchForCleanupParams) ([]*model.MediaFile, error)) *mockMediaFilesRepository_FetchForCleanup_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -382,12 +508,12 @@ func (_m *mockS3Client) EXPECT() *mockS3Client_Expecter {
 	return &mockS3Client_Expecter{mock: &_m.Mock}
 }
 
-// ObjectRange provides a mock function for the type mockS3Client
-func (_mock *mockS3Client) ObjectRange(ctx context.Context, bucket string, key string, from int64, to int64) (io.ReadCloser, error) {
+// GetObjectRange provides a mock function for the type mockS3Client
+func (_mock *mockS3Client) GetObjectRange(ctx context.Context, bucket string, key string, from int64, to int64) (io.ReadCloser, error) {
 	ret := _mock.Called(ctx, bucket, key, from, to)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ObjectRange")
+		panic("no return value specified for GetObjectRange")
 	}
 
 	var r0 io.ReadCloser
@@ -410,22 +536,22 @@ func (_mock *mockS3Client) ObjectRange(ctx context.Context, bucket string, key s
 	return r0, r1
 }
 
-// mockS3Client_ObjectRange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ObjectRange'
-type mockS3Client_ObjectRange_Call struct {
+// mockS3Client_GetObjectRange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetObjectRange'
+type mockS3Client_GetObjectRange_Call struct {
 	*mock.Call
 }
 
-// ObjectRange is a helper method to define mock.On call
+// GetObjectRange is a helper method to define mock.On call
 //   - ctx context.Context
 //   - bucket string
 //   - key string
 //   - from int64
 //   - to int64
-func (_e *mockS3Client_Expecter) ObjectRange(ctx interface{}, bucket interface{}, key interface{}, from interface{}, to interface{}) *mockS3Client_ObjectRange_Call {
-	return &mockS3Client_ObjectRange_Call{Call: _e.mock.On("ObjectRange", ctx, bucket, key, from, to)}
+func (_e *mockS3Client_Expecter) GetObjectRange(ctx interface{}, bucket interface{}, key interface{}, from interface{}, to interface{}) *mockS3Client_GetObjectRange_Call {
+	return &mockS3Client_GetObjectRange_Call{Call: _e.mock.On("GetObjectRange", ctx, bucket, key, from, to)}
 }
 
-func (_c *mockS3Client_ObjectRange_Call) Run(run func(ctx context.Context, bucket string, key string, from int64, to int64)) *mockS3Client_ObjectRange_Call {
+func (_c *mockS3Client_GetObjectRange_Call) Run(run func(ctx context.Context, bucket string, key string, from int64, to int64)) *mockS3Client_GetObjectRange_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -458,12 +584,12 @@ func (_c *mockS3Client_ObjectRange_Call) Run(run func(ctx context.Context, bucke
 	return _c
 }
 
-func (_c *mockS3Client_ObjectRange_Call) Return(readCloser io.ReadCloser, err error) *mockS3Client_ObjectRange_Call {
+func (_c *mockS3Client_GetObjectRange_Call) Return(readCloser io.ReadCloser, err error) *mockS3Client_GetObjectRange_Call {
 	_c.Call.Return(readCloser, err)
 	return _c
 }
 
-func (_c *mockS3Client_ObjectRange_Call) RunAndReturn(run func(ctx context.Context, bucket string, key string, from int64, to int64) (io.ReadCloser, error)) *mockS3Client_ObjectRange_Call {
+func (_c *mockS3Client_GetObjectRange_Call) RunAndReturn(run func(ctx context.Context, bucket string, key string, from int64, to int64) (io.ReadCloser, error)) *mockS3Client_GetObjectRange_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -562,6 +688,71 @@ func (_c *mockS3Client_Presign_Call) Return(u *url.URL, err error) *mockS3Client
 }
 
 func (_c *mockS3Client_Presign_Call) RunAndReturn(run func(ctx context.Context, method string, bucket string, key string, expires time.Duration, reqParams url.Values, extraHeaders http.Header) (*url.URL, error)) *mockS3Client_Presign_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RemoveObjects provides a mock function for the type mockS3Client
+func (_mock *mockS3Client) RemoveObjects(ctx context.Context, bucketName string, objectsCh <-chan minio.ObjectInfo) <-chan minio.RemoveObjectError {
+	ret := _mock.Called(ctx, bucketName, objectsCh)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemoveObjects")
+	}
+
+	var r0 <-chan minio.RemoveObjectError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, <-chan minio.ObjectInfo) <-chan minio.RemoveObjectError); ok {
+		r0 = returnFunc(ctx, bucketName, objectsCh)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(<-chan minio.RemoveObjectError)
+		}
+	}
+	return r0
+}
+
+// mockS3Client_RemoveObjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveObjects'
+type mockS3Client_RemoveObjects_Call struct {
+	*mock.Call
+}
+
+// RemoveObjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - bucketName string
+//   - objectsCh <-chan minio.ObjectInfo
+func (_e *mockS3Client_Expecter) RemoveObjects(ctx interface{}, bucketName interface{}, objectsCh interface{}) *mockS3Client_RemoveObjects_Call {
+	return &mockS3Client_RemoveObjects_Call{Call: _e.mock.On("RemoveObjects", ctx, bucketName, objectsCh)}
+}
+
+func (_c *mockS3Client_RemoveObjects_Call) Run(run func(ctx context.Context, bucketName string, objectsCh <-chan minio.ObjectInfo)) *mockS3Client_RemoveObjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 <-chan minio.ObjectInfo
+		if args[2] != nil {
+			arg2 = args[2].(<-chan minio.ObjectInfo)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *mockS3Client_RemoveObjects_Call) Return(removeObjectErrorCh <-chan minio.RemoveObjectError) *mockS3Client_RemoveObjects_Call {
+	_c.Call.Return(removeObjectErrorCh)
+	return _c
+}
+
+func (_c *mockS3Client_RemoveObjects_Call) RunAndReturn(run func(ctx context.Context, bucketName string, objectsCh <-chan minio.ObjectInfo) <-chan minio.RemoveObjectError) *mockS3Client_RemoveObjects_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"umix/internal/repository/query/gen"
 )
@@ -33,7 +32,7 @@ func newRepository(db PGPool) postgresRepository {
 	}
 }
 
-type PGPool = *pgxpool.Pool
+type PGPool = pgquery.DBTX
 
 type txKey struct{}
 

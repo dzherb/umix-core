@@ -16,13 +16,13 @@ packages:
   umix/internal/job:
     interfaces:
       Handler:
-  umix/internal/transport/rest/handler:
-    interfaces:
-      driveService:
   umix/internal/scheduler:
     interfaces:
       jobDispatcher:
       jobSchedulesRepository:
+  umix/internal/transport/rest/handler:
+    interfaces:
+      driveService:
   github.com/jackc/pgx/v5:
     interfaces:
       Tx:

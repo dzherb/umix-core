@@ -11,7 +11,7 @@ import (
 )
 
 // S3Client is a thin wrapper around minio.Client used to decouple
-// drive logic from MinIO and simplify testing.
+// Drive logic from MinIO and simplify testing.
 type S3Client struct {
 	client *minio.Client
 }
@@ -38,7 +38,7 @@ func (c *S3Client) Presign(
 	)
 }
 
-func (c *S3Client) ObjectRange(
+func (c *S3Client) GetObjectRange(
 	ctx context.Context,
 	bucket, key string,
 	from, to int64,
@@ -51,4 +51,17 @@ func (c *S3Client) ObjectRange(
 	}
 
 	return c.client.GetObject(ctx, bucket, key, opts)
+}
+
+func (c *S3Client) RemoveObjects(
+	ctx context.Context,
+	bucketName string,
+	objectsCh <-chan minio.ObjectInfo,
+) <-chan minio.RemoveObjectError {
+	return c.client.RemoveObjects(
+		ctx,
+		bucketName,
+		objectsCh,
+		minio.RemoveObjectsOptions{},
+	)
 }

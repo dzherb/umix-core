@@ -88,7 +88,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InitMediaUploadResponse"
         <<: [ *validation-error-response, *timeout-error-response, *server-error-response ]
-  "/media/uploads/{upload_id}/finalize":
+  "/media/uploads/{upload_id}":
     post:
       summary: Finalize a media file upload
       tags:
@@ -221,29 +221,28 @@ components:
 
     InitMediaUploadResponse:
       type: object
-      required: [upload_id, upload]
+      required: [upload_id, expires_at, url, method, headers]
       properties:
         upload_id:
           $ref: "#/components/schemas/UUID"
-        upload:
+        expires_at:
+          description: Upload and finalization must happen before this time
+          type: string
+          format: date-time
+        url:
+          description: Use this url for the actual file upload
+          type: string
+          format: uri
+        method:
+          type: string
+          enum: [ PUT ]
+        headers:
+          description: The provided headers must be passed as is when making an upload request, otherwise it'll be rejected
           type: object
-          required: [url, method, headers, expires_at]
-          properties:
-            url:
-              type: string
-              format: uri
-            method:
-              type: string
-              enum: [ PUT ]
-            headers:
-              type: object
-              additionalProperties:
-                type: string
-              example:
-                X-Example-Header: example_data
-            expires_at:
-              type: string
-              format: date-time
+          additionalProperties:
+            type: string
+          example:
+            X-Example-Header: example_data
 
     FinalizeMediaUploadResponse:
       type: object

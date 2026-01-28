@@ -7,9 +7,20 @@ package pgquery
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const batchDeleteMediaFiles = `-- name: BatchDeleteMediaFiles :exec
+DELETE FROM media_files
+WHERE id = any($1::UUID[])
+`
+
+func (q *Queries) BatchDeleteMediaFiles(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, batchDeleteMediaFiles, ids)
+	return err
+}
 
 const createUploadingMediaFile = `-- name: CreateUploadingMediaFile :one
 INSERT INTO media_files (
@@ -42,26 +53,70 @@ func (q *Queries) CreateUploadingMediaFile(ctx context.Context, arg CreateUpload
 	return i, err
 }
 
-const deleteMediaFile = `-- name: DeleteMediaFile :exec
-DELETE
+const fetchMediaFilesForCleanup = `-- name: FetchMediaFilesForCleanup :many
+SELECT id, created_at, updated_at, user_id, status, mime_type, size_bytes
 FROM media_files
-WHERE id = $1
+WHERE status = $1
+  AND created_at < $2
+  AND id > $3
+ORDER BY id
+LIMIT $4
 `
 
-func (q *Queries) DeleteMediaFile(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMediaFile, id)
-	return err
+type FetchMediaFilesForCleanupParams struct {
+	Status        string
+	CreatedBefore time.Time
+	LastID        uuid.UUID
+	Limit         int32
 }
 
-const findReadyMediaFileByID = `-- name: FindReadyMediaFileByID :one
+func (q *Queries) FetchMediaFilesForCleanup(ctx context.Context, arg FetchMediaFilesForCleanupParams) ([]MediaFile, error) {
+	rows, err := q.db.Query(ctx, fetchMediaFilesForCleanup,
+		arg.Status,
+		arg.CreatedBefore,
+		arg.LastID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MediaFile
+	for rows.Next() {
+		var i MediaFile
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.UserID,
+			&i.Status,
+			&i.MimeType,
+			&i.SizeBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const findMediaFileByID = `-- name: FindMediaFileByID :one
 SELECT id, created_at, updated_at, user_id, status, mime_type, size_bytes
 FROM media_files
 WHERE id = $1
-  AND status = 'ready'
+  AND status = $2
 `
 
-func (q *Queries) FindReadyMediaFileByID(ctx context.Context, id uuid.UUID) (MediaFile, error) {
-	row := q.db.QueryRow(ctx, findReadyMediaFileByID, id)
+type FindMediaFileByIDParams struct {
+	ID     uuid.UUID
+	Status string
+}
+
+func (q *Queries) FindMediaFileByID(ctx context.Context, arg FindMediaFileByIDParams) (MediaFile, error) {
+	row := q.db.QueryRow(ctx, findMediaFileByID, arg.ID, arg.Status)
 	var i MediaFile
 	err := row.Scan(
 		&i.ID,
@@ -101,7 +156,8 @@ func (q *Queries) LockUploadingMediaFile(ctx context.Context, id uuid.UUID) (Med
 const updateMediaFileStatus = `-- name: UpdateMediaFileStatus :one
 UPDATE media_files
 SET status = $2
-WHERE id = $1 AND status = $3 RETURNING id, created_at, updated_at, user_id, status, mime_type, size_bytes
+WHERE id = $1
+  AND status = $3 RETURNING id, created_at, updated_at, user_id, status, mime_type, size_bytes
 `
 
 type UpdateMediaFileStatusParams struct {

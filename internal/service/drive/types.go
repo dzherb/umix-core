@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/minio/minio-go/v7"
 
 	"umix/internal/domain/model"
 	"umix/internal/repository"
@@ -33,6 +34,11 @@ type mediaFilesRepository interface {
 		from repository.MediaFileStatus,
 		to repository.MediaFileStatus,
 	) (*model.MediaFile, error)
+	FetchForCleanup(
+		ctx context.Context,
+		params repository.FetchForCleanupParams,
+	) ([]*model.MediaFile, error)
+	BatchDelete(ctx context.Context, ids []uuid.UUID) error
 }
 
 type s3Client interface {
@@ -43,9 +49,14 @@ type s3Client interface {
 		reqParams url.Values,
 		extraHeaders http.Header,
 	) (u *url.URL, err error)
-	ObjectRange(
+	GetObjectRange(
 		ctx context.Context,
 		bucket, key string,
 		from, to int64,
 	) (io.ReadCloser, error)
+	RemoveObjects(
+		ctx context.Context,
+		bucketName string,
+		objectsCh <-chan minio.ObjectInfo,
+	) <-chan minio.RemoveObjectError
 }

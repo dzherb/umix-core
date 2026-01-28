@@ -1,8 +1,7 @@
 package drive
 
 const MediaFilesBucketName = mediaFilesBucketName
-const MediaFileUploadLinkTTL = mediaFileUploadLinkTTL
+const MediaFileUploadTTL = mediaFileUploadTTL
 
-var MediaFileObjectKey = mediaFileObjectKey
-
+var BuildMediaFileObjectKey = buildMediaFileObjectKey
 var ValidateMimeType = validateMimeType

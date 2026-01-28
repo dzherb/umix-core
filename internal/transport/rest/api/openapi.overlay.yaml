@@ -20,10 +20,8 @@ actions:
             x-go-type: string
       InitMediaUploadResponse:
         properties:
-          upload:
-            properties:
-              method:
-                x-go-type: string
+          method:
+            x-go-type: string
       ReleasePageCommon:
         properties:
           artist:

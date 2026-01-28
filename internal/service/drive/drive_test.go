@@ -78,7 +78,7 @@ func TestMediaObjectKey(t *testing.T) {
 		t.Run(c.media.MimeType, func(t *testing.T) {
 			t.Parallel()
 
-			key := drive.MediaFileObjectKey(c.media)
+			key := drive.BuildMediaFileObjectKey(c.media)
 
 			assert.Equal(t, c.expected, key)
 		})
@@ -142,8 +142,8 @@ func TestInitMediaUpload_OK(t *testing.T) {
 			mock.Anything,
 			http.MethodPut,
 			drive.MediaFilesBucketName,
-			drive.MediaFileObjectKey(mediaFromDB),
-			drive.MediaFileUploadLinkTTL,
+			drive.BuildMediaFileObjectKey(mediaFromDB),
+			drive.MediaFileUploadTTL,
 			url.Values(nil),
 			mock.Anything,
 		).
@@ -272,8 +272,8 @@ func TestInitMediaUpload_PresignFails(t *testing.T) {
 		mock.Anything,
 		http.MethodPut,
 		drive.MediaFilesBucketName,
-		drive.MediaFileObjectKey(mediaFromDB),
-		drive.MediaFileUploadLinkTTL,
+		drive.BuildMediaFileObjectKey(mediaFromDB),
+		drive.MediaFileUploadTTL,
 		url.Values(nil),
 		mock.Anything,
 	).Return(nil, s3Err)
@@ -340,10 +340,10 @@ func TestFinalizeMediaUpload_OK(t *testing.T) {
 
 	s3.
 		EXPECT().
-		ObjectRange(
+		GetObjectRange(
 			mock.Anything,
 			drive.MediaFilesBucketName,
-			drive.MediaFileObjectKey(mediaFromDB),
+			drive.BuildMediaFileObjectKey(mediaFromDB),
 			int64(0), mock.Anything,
 		).
 		RunAndReturn(func(
@@ -420,6 +420,51 @@ func TestFinalizeMediaUpload_MediaNotFound(t *testing.T) {
 	require.ErrorIs(t, err, drive.ErrUploadNotFound)
 }
 
+func TestFinalizeMediaUpload_UploadExpired(t *testing.T) {
+	t.Parallel()
+
+	mediaID := uuid.New()
+	userID := uuid.New()
+
+	db := newMockDB(t)
+	tx := testkit.NewMockTx(t)
+	repo := newMockMediaFilesRepository(t)
+	s3 := newMockS3Client(t)
+
+	db.EXPECT().
+		BeginTx(mock.Anything, mock.Anything).
+		Return(tx, nil)
+
+	tx.EXPECT().Rollback(mock.Anything).Return(nil)
+
+	repo.
+		EXPECT().
+		LockUploading(mock.Anything, mediaID).
+		Return(
+			&model.MediaFile{
+				ID: mediaID,
+				CreatedAt: time.Now().
+					Add(-drive.MediaFileUploadTTL - time.Second),
+				UserID:    userID,
+				MimeType:  drive.MimeTypeImageJpeg,
+				SizeBytes: 100,
+			},
+			nil,
+		)
+
+	driveService := drive.New(logger.Noop, s3, db, repo)
+
+	_, err := driveService.FinalizeMediaUpload(
+		context.Background(),
+		drive.FinalizeMediaUploadParams{
+			UploadID: mediaID,
+			UserID:   userID,
+		},
+	)
+
+	require.ErrorIs(t, err, drive.ErrUploadNotFound)
+}
+
 func TestFinalizeMediaUpload_FileNotUploaded(t *testing.T) {
 	t.Parallel()
 
@@ -453,10 +498,10 @@ func TestFinalizeMediaUpload_FileNotUploaded(t *testing.T) {
 
 	s3.
 		EXPECT().
-		ObjectRange(
+		GetObjectRange(
 			mock.Anything,
 			drive.MediaFilesBucketName,
-			drive.MediaFileObjectKey(mediaFromDB),
+			drive.BuildMediaFileObjectKey(mediaFromDB),
 			int64(0), mock.Anything,
 		).
 		Return(

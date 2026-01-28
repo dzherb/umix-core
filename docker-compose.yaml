@@ -44,7 +44,7 @@ services:
     volumes:
       - valkey_data:/data
     environment:
-      - VALKEY_EXTRA_FLAGS=--save 60 1 --loglevel warning'
+      - VALKEY_EXTRA_FLAGS=--save 60 1 --loglevel warning
     healthcheck:
       test: [ "CMD-SHELL", "valkey-cli ping | grep PONG" ]
       interval: 1s

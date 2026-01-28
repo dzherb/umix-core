@@ -109,7 +109,7 @@ func (suite *APITestSuite) TestMedia_FinalizeMediaUpload_OK() {
 
 	w, r := suite.PreparedRecorderAndRequest(
 		http.MethodPost,
-		fmt.Sprintf("/media/uploads/%s/finalize", uploadID),
+		fmt.Sprintf("/media/uploads/%s", uploadID),
 		nil,
 	)
 
@@ -182,7 +182,7 @@ func (suite *APITestSuite) TestMedia_FinalizeMediaUpload_Errors() {
 
 			w, r := suite.PreparedRecorderAndRequest(
 				http.MethodPost,
-				fmt.Sprintf("/media/uploads/%s/finalize", uploadID),
+				fmt.Sprintf("/media/uploads/%s", uploadID),
 				nil,
 			)
 

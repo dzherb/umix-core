@@ -61,7 +61,7 @@ type InitMediaUploadParams struct {
 }
 
 const mediaFilesBucketName = "media"
-const mediaFileUploadLinkTTL = 10 * time.Minute
+const mediaFileUploadTTL = 10 * time.Minute
 
 const mediaFileObjectKeyTemplate = "%s/original/file%s"
 
@@ -97,8 +97,6 @@ func (d *Drive) InitMediaUpload( //nolint:funlen
 		return nil, err
 	}
 
-	expiresAt := time.Now().Add(mediaFileUploadLinkTTL)
-
 	const method = http.MethodPut
 
 	// The client must use exactly these headers and values
@@ -125,8 +123,8 @@ func (d *Drive) InitMediaUpload( //nolint:funlen
 		ctx,
 		method,
 		mediaFilesBucketName,
-		mediaFileObjectKey(media),
-		mediaFileUploadLinkTTL,
+		buildMediaFileObjectKey(media),
+		mediaFileUploadTTL,
 		nil,
 		headers,
 	)
@@ -152,7 +150,7 @@ func (d *Drive) InitMediaUpload( //nolint:funlen
 		upload.Upload.Headers[k] = headers.Get(k)
 	}
 
-	upload.Upload.ExpiresAt = expiresAt
+	upload.Upload.ExpiresAt = media.CreatedAt.Add(mediaFileUploadTTL)
 
 	return upload, nil
 }
@@ -162,7 +160,7 @@ type FinalizeMediaUploadParams struct {
 	UserID   uuid.UUID
 }
 
-func (d *Drive) FinalizeMediaUpload(
+func (d *Drive) FinalizeMediaUpload( //nolint:funlen
 	ctx context.Context,
 	params FinalizeMediaUploadParams,
 ) (*model.MediaFile, error) {
@@ -193,6 +191,12 @@ func (d *Drive) FinalizeMediaUpload(
 		}
 
 		return nil, err
+	}
+
+	if media.CreatedAt.Add(mediaFileUploadTTL).Before(time.Now()) {
+		// This media can be cleaned up any moment,
+		// treat it as not found to avoid race conditions
+		return nil, ErrUploadNotFound
 	}
 
 	err = d.validateUpload(ctx, media)
@@ -232,10 +236,10 @@ func (d *Drive) validateUpload(
 ) error {
 	const maxReadBytes = 512
 
-	object, err := d.s3Client.ObjectRange(
+	object, err := d.s3Client.GetObjectRange(
 		ctx,
 		mediaFilesBucketName,
-		mediaFileObjectKey(media),
+		buildMediaFileObjectKey(media),
 		0, maxReadBytes-1,
 	)
 	if err != nil {
@@ -261,7 +265,7 @@ var mimeTypeToExtension = map[string]string{
 	MimeTypeImageWebp: ".webp",
 }
 
-func mediaFileObjectKey(media *model.MediaFile) string {
+func buildMediaFileObjectKey(media *model.MediaFile) string {
 	ext := mimeTypeToExtension[media.MimeType]
 
 	return fmt.Sprintf(mediaFileObjectKeyTemplate, media.ID, ext)
