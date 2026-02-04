@@ -20,6 +20,13 @@ packages:
     interfaces:
       jobDispatcher:
       jobSchedulesRepository:
+  umix/internal/service/auth:
+    interfaces:
+      db:
+        config:
+          structname: '{{.Mock}}DB'
+      usersRepository:
+      sessionsRepository:
   umix/internal/transport/rest/handler:
     interfaces:
       driveService:

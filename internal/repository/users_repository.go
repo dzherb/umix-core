@@ -49,6 +49,19 @@ func (r *UsersRepository) FindUserByID(
 	return mapUser(&user), nil
 }
 
+func (r *UsersRepository) FindUserByCredentials(
+	ctx context.Context,
+	email, _ string,
+) (*model.User, error) {
+	// todo temporary just for testing
+	id, err := uuid.Parse(email)
+	if err != nil {
+		return nil, err
+	}
+
+	return r.FindUserByID(ctx, id)
+}
+
 func mapUser(user *pgquery.User) *model.User {
 	return (*model.User)(user)
 }

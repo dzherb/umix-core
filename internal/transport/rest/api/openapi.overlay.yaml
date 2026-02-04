@@ -49,6 +49,14 @@ actions:
         allOf:
           - type: object
             x-go-type: ErrorResponse
+      CreateSessionErrorResponse:
+        allOf:
+          - type: object
+            x-go-type: ErrorResponse
+      RefreshSessionErrorResponse:
+        allOf:
+          - type: object
+            x-go-type: ErrorResponse
       EntityNotFoundErrorResponse:
         allOf:
           - type: object

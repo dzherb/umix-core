@@ -69,13 +69,11 @@ func (a *Auth) CreateSession(
 	ctx context.Context,
 	params CreateSessionParams,
 ) (*model.TokenPair, error) {
-	// todo this is just for testing, should implement FindByCredentials
-	id, err := uuid.Parse(params.Password)
-	if err != nil {
-		return nil, ErrInvalidCredentials
-	}
-
-	user, err := a.usersRepo.FindUserByID(ctx, id)
+	user, err := a.usersRepo.FindUserByCredentials(
+		ctx,
+		params.Email,
+		params.Password,
+	)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
 			return nil, ErrInvalidCredentials

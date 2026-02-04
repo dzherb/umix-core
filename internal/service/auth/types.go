@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"umix/internal/domain/model"
@@ -15,9 +14,9 @@ type db interface {
 }
 
 type usersRepository interface {
-	FindUserByID(
+	FindUserByCredentials(
 		ctx context.Context,
-		id uuid.UUID,
+		email, password string,
 	) (*model.User, error)
 }
 

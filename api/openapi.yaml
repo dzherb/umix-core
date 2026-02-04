@@ -102,6 +102,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AccessTokenResponse"
+        "401":
+          description: invalid credentials error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateSessionErrorResponse"
         <<: [
           *timeout-error-response,
           *server-error-response,
@@ -121,6 +127,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AccessTokenResponse"
+        "401":
+          description: refresh session error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefreshSessionErrorResponse"
+        <<: [
+          *not-found-error-response,
+          *timeout-error-response,
+          *server-error-response,
+        ]
   "/auth/sessions/{session_id}/revoke":
     post:
       summary: Revoke a session
@@ -141,6 +158,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/EmptyResponse"
         <<: [
+          *authentication-error-response,
+          *not-found-error-response,
           *validation-error-response,
           *timeout-error-response,
           *server-error-response,
@@ -502,8 +521,35 @@ components:
             error:
               properties:
                 type:
-                  enum: [ ACCESS_TOKEN_NOT_VALID, ACCESS_TOKEN_EXPIRED ]
+                  enum:
+                    - ACCESS_TOKEN_NOT_VALID
+                    - ACCESS_TOKEN_EXPIRED
                   example: ACCESS_TOKEN_NOT_VALID
+
+    CreateSessionErrorResponse:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          properties:
+            error:
+              properties:
+                type:
+                  enum: [ INVALID_CREDENTIALS ]
+                  example: INVALID_CREDENTIALS
+
+    RefreshSessionErrorResponse:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          properties:
+            error:
+              properties:
+                type:
+                  enum:
+                    - REFRESH_TOKEN_NOT_SET
+                    - REFRESH_TOKEN_NOT_VALID
+                    - REFRESH_TOKEN_EXPIRED
+                  example: REFRESH_TOKEN_NOT_VALID
 
     EntityNotFoundErrorResponse:
       allOf:
