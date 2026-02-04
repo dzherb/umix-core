@@ -7,6 +7,10 @@
   "logger": {
     "level": "debug"
   },
+  "authentication": {
+    "access_token_secret": "dev_access_secret",
+    "refresh_token_secret": "dev_refresh_secret"
+  },
   "web_server": {
     "host": "localhost",
     "port": 8080,

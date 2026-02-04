@@ -8,10 +8,12 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
 	"openapi.tanna.dev/go/validator/openapi3"
 
 	"umix/internal/logger"
+	"umix/internal/service/auth"
 	"umix/internal/transport/rest/api"
 )
 
@@ -20,6 +22,8 @@ type APITestSuite struct {
 
 	spec          *openapi3.T
 	respValidator validator.Validator
+
+	AuthToken *auth.TokenParsed
 }
 
 func (suite *APITestSuite) SetupSuite() {
@@ -44,6 +48,15 @@ func (suite *APITestSuite) PreparedRecorderAndRequest(
 
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(method, path, bytes.NewReader(bodyBytes))
+
+	suite.AuthToken = &auth.TokenParsed{
+		UserID:    uuid.New(),
+		SessionID: uuid.New(),
+	}
+
+	r = r.WithContext(
+		auth.ContextWithToken(r.Context(), suite.AuthToken),
+	)
 
 	// setup response validation against the schema
 	_ = suite.respValidator.ForTest(t, w, r)

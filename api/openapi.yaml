@@ -7,7 +7,8 @@ info:
 servers:
   - url: http://localhost:8080/api
 
-security: []
+security:
+  - BearerAuth: []
 
 x-error-responses:
   bad-request-error-response: &bad-request-error-response
@@ -17,6 +18,13 @@ x-error-responses:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+  authentication-error-response: &authentication-error-response
+    "401":
+      description: authentication error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AuthenticationErrorResponse"
   not-found-error-response: &not-found-error-response
     "404":
       description: entity not found error
@@ -26,7 +34,7 @@ x-error-responses:
             $ref: "#/components/schemas/EntityNotFoundErrorResponse"
   validation-error-response: &validation-error-response
     "422":
-      description: validation error
+      description: request validation failed error
       content:
         application/json:
           schema:
@@ -48,7 +56,9 @@ x-error-responses:
 
 tags:
   - name: health
-    description: The API server's health operations
+    description: API server's health operations
+  - name: authentication
+    description: Sessions' operations
   - name: media
     description: Media files' operations
   - name: release page
@@ -58,6 +68,7 @@ paths:
   "/ping":
     get:
       summary: Ping the API server
+      security: []
       tags:
         - health
       operationId: ping
@@ -68,7 +79,73 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PingResponse"
-        <<: [ *timeout-error-response, *server-error-response ]
+        <<: [
+          *timeout-error-response,
+          *server-error-response,
+        ]
+  "/auth/sessions":
+    post:
+      summary: Create a new session
+      security: []
+      tags:
+        - authentication
+      operationId: create_session
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSessionRequest"
+      responses:
+        "200":
+          description: create session response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessTokenResponse"
+        <<: [
+          *timeout-error-response,
+          *server-error-response,
+        ]
+  "/auth/sessions/refresh":
+    post:
+      summary: Refresh the current session
+      security:
+        - RefreshTokenCookie: []
+      tags:
+        - authentication
+      operationId: refresh_session
+      responses:
+        "200":
+          description: refresh session response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessTokenResponse"
+  "/auth/sessions/{session_id}/revoke":
+    post:
+      summary: Revoke a session
+      tags:
+        - authentication
+      operationId: revoke_session
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/UUID'
+      responses:
+        "200":
+          description: revoke session response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmptyResponse"
+        <<: [
+          *validation-error-response,
+          *timeout-error-response,
+          *server-error-response,
+        ]
+
   "/media/uploads":
     post:
       summary: Initiate a media file upload
@@ -87,7 +164,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InitMediaUploadResponse"
-        <<: [ *validation-error-response, *timeout-error-response, *server-error-response ]
+        <<: [
+          *authentication-error-response,
+          *validation-error-response,
+          *timeout-error-response,
+          *server-error-response,
+        ]
   "/media/uploads/{upload_id}":
     post:
       summary: Finalize a media file upload
@@ -107,7 +189,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FinalizeMediaUploadResponse"
-        <<: [ *bad-request-error-response, *not-found-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
+        <<: [
+          *authentication-error-response,
+          *bad-request-error-response,
+          *not-found-error-response,
+          *validation-error-response,
+          *timeout-error-response,
+          *server-error-response,
+        ]
   "/pages/releases":
     post:
       summary: Create a release page
@@ -126,7 +215,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReleasePageResponse"
-        <<: [ *bad-request-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
+        <<: [
+          *authentication-error-response,
+          *bad-request-error-response,
+          *validation-error-response,
+          *timeout-error-response,
+          *server-error-response,
+        ]
   "/pages/releases/{id}":
     get:
       summary: Get a release page
@@ -146,7 +241,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReleasePageResponse"
-        <<: [ *not-found-error-response, *timeout-error-response, *server-error-response ]
+        <<: [
+          *authentication-error-response,
+          *not-found-error-response,
+          *timeout-error-response,
+          *server-error-response,
+        ]
     patch:
       summary: Update a release page
       tags:
@@ -171,11 +271,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReleasePageResponse"
-        <<: [ *bad-request-error-response, *not-found-error-response, *validation-error-response, *timeout-error-response, *server-error-response ]
+        <<: [
+          *authentication-error-response,
+          *bad-request-error-response,
+          *not-found-error-response,
+          *validation-error-response,
+          *timeout-error-response,
+          *server-error-response,
+        ]
 
 components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+    RefreshTokenCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+
   schemas:
+    EmptyResponse:
+      type: object
+      additionalProperties: false
+
     PingResponse:
+      type: object
       properties:
         instance:
           type: string
@@ -187,6 +310,25 @@ components:
       required:
         - instance
         - server_time
+
+    CreateSessionRequest:
+      type: object
+      required: [ email, password ]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          example: "Su6erSecR3T"
+
+    AccessTokenResponse:
+      type: object
+      required: [ access_token ]
+      properties:
+        access_token:
+          type: string
+          description: Short-lived token for accessing protected endpoints
 
     UUID:
       type: string
@@ -351,6 +493,17 @@ components:
               type: string
               description: Error message
               example: Error message
+
+    AuthenticationErrorResponse:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          properties:
+            error:
+              properties:
+                type:
+                  enum: [ ACCESS_TOKEN_NOT_VALID, ACCESS_TOKEN_EXPIRED ]
+                  example: ACCESS_TOKEN_NOT_VALID
 
     EntityNotFoundErrorResponse:
       allOf:

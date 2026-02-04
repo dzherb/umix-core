@@ -11,7 +11,9 @@ import (
 	"umix/internal/infra/minio"
 	"umix/internal/infra/postgres"
 	"umix/internal/infra/valkey"
+	"umix/internal/service/auth"
 	"umix/internal/transport/rest"
+	"umix/pkg/secret"
 )
 
 var ErrConfigParsing = fmt.Errorf("error parsing config")
@@ -22,7 +24,7 @@ func asConfigParseError(err error) error {
 
 func valueRequiredError(key string) error {
 	return asConfigParseError(
-		fmt.Errorf("'%s'value is required", key),
+		fmt.Errorf("'%s' value is required", key),
 	)
 }
 
@@ -172,17 +174,43 @@ func s3Config(k *koanf.Koanf) (minio.Config, error) {
 		return cfg, valueRequiredError(endpointKey)
 	}
 
-	cfg.AccessKey = k.String(accessKey)
-	if cfg.AccessKey == "" {
+	accessK := k.String(accessKey)
+	if accessK == "" {
 		return cfg, valueRequiredError(accessKey)
 	}
 
-	cfg.SecretKey = k.String(secretKey)
-	if cfg.SecretKey == "" {
+	secretK := k.String(secretKey)
+	if secretK == "" {
 		return cfg, valueRequiredError(secretKey)
 	}
 
+	cfg.AccessKey = secret.New(accessK)
+	cfg.SecretKey = secret.New(accessK)
 	cfg.UseSSL = k.Bool(useSSL)
+
+	return cfg, nil
+}
+
+func authConfig(k *koanf.Koanf) (auth.Config, error) {
+	const (
+		accessTokenSecret  = "authentication.access_token_secret"
+		refreshTokenSecret = "authentication.refresh_token_secret"
+	)
+
+	var cfg auth.Config
+
+	accessSecret := k.String(accessTokenSecret)
+	if accessSecret == "" {
+		return cfg, valueRequiredError(accessTokenSecret)
+	}
+
+	refreshSecret := k.String(refreshTokenSecret)
+	if refreshSecret == "" {
+		return cfg, valueRequiredError(refreshTokenSecret)
+	}
+
+	cfg.AccessTokenSecret = secret.New(accessSecret)
+	cfg.RefreshTokenSecret = secret.New(refreshSecret)
 
 	return cfg, nil
 }

@@ -40,6 +40,7 @@ func TestConfigParsers_NoErrorsOnValidInput(t *testing.T) {
 		wrapParser(app.PostgresConfig),
 		wrapParser(app.ValkeyConfig),
 		wrapParser(app.S3Config),
+		wrapParser(app.AuthConfig),
 	}
 
 	fileSource := config.FileSource("../../configs/config.dev.json")

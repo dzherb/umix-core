@@ -23,6 +23,9 @@ packages:
   umix/internal/transport/rest/handler:
     interfaces:
       driveService:
+  umix/internal/transport/rest/middleware:
+    interfaces:
+      tokenValidator:
   github.com/jackc/pgx/v5:
     interfaces:
       Tx:

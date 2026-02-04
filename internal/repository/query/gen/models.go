@@ -10,6 +10,19 @@ import (
 	"github.com/google/uuid"
 )
 
+type AuthSession struct {
+	ID               uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	UserID           uuid.UUID
+	RefreshTokenHash string
+	RevokedAt        time.Time
+	LastRefreshAt    time.Time
+	UserAgent        string
+	IPInitial        string
+	IPLast           string
+}
+
 type MediaFile struct {
 	ID        uuid.UUID
 	CreatedAt time.Time

@@ -12,16 +12,20 @@ import (
 type ErrorType string
 
 const (
-	InternalErrorType                   ErrorType = "INTERNAL_ERROR"
-	TimeoutErrorType                    ErrorType = "RESPONSE_TIMEOUT"
-	ResourceDoesNotExistErrorType       ErrorType = "RESOURCE_DOES_NOT_EXIST"
-	EntityNotFoundErrorType             ErrorType = "ENTITY_NOT_FOUND"
-	MethodNotAllowedErrorType           ErrorType = "METHOD_NOT_ALLOWED"
-	ValidationFailedErrorType           ErrorType = "VALIDATION_FAILED"
-	SecurityRequirementsFailedErrorType ErrorType = "SECURITY_REQUIREMENTS_FAILED"
-	LoginRequiredErrorType              ErrorType = "LOGIN_REQUIRED"
-	FileNotUploadedErrorType            ErrorType = "FILE_NOT_UPLOADED"
-	FileUploadContractBrokenErrorType   ErrorType = "FILE_UPLOAD_CONTRACT_BROKEN"
+	InternalErrorType                 ErrorType = "INTERNAL_ERROR"
+	TimeoutErrorType                  ErrorType = "RESPONSE_TIMEOUT"
+	ResourceDoesNotExistErrorType     ErrorType = "RESOURCE_DOES_NOT_EXIST"
+	EntityNotFoundErrorType           ErrorType = "ENTITY_NOT_FOUND"
+	MethodNotAllowedErrorType         ErrorType = "METHOD_NOT_ALLOWED"
+	ValidationFailedErrorType         ErrorType = "VALIDATION_FAILED"
+	InvalidCredentialsErrorType       ErrorType = "INVALID_CREDENTIALS" //nolint:gosec,lll
+	AccessTokenNotValidErrorType      ErrorType = "ACCESS_TOKEN_NOT_VALID"
+	AccessTokenExpiredErrorType       ErrorType = "ACCESS_TOKEN_EXPIRED"
+	RefreshTokenNotSetErrorType       ErrorType = "REFRESH_TOKEN_NOT_SET"
+	RefreshTokenNotValidErrorType     ErrorType = "REFRESH_TOKEN_NOT_VALID"
+	RefreshTokenExpiredErrorType      ErrorType = "REFRESH_TOKEN_EXPIRED" //nolint:gosec,lll
+	FileNotUploadedErrorType          ErrorType = "FILE_NOT_UPLOADED"
+	FileUploadContractBrokenErrorType ErrorType = "FILE_UPLOAD_CONTRACT_BROKEN"
 )
 
 type errorResponse interface {

@@ -16,7 +16,7 @@ import (
 	"umix/internal/transport/rest/middleware"
 )
 
-func TestOAPIValidatorResponses(t *testing.T) {
+func TestOAPIValidator_Responses(t *testing.T) {
 	t.Parallel()
 
 	spec, err := api.GetSwagger()
@@ -54,8 +54,6 @@ func TestOAPIValidatorResponses(t *testing.T) {
 			expectedStatus:    http.StatusOK,
 			expectedToContain: "all ok",
 		},
-		// should also add a case for 401,
-		// but currently the spec doesn't define authentication
 	}
 
 	for _, c := range cases {
@@ -83,6 +81,94 @@ func TestOAPIValidatorResponses(t *testing.T) {
 			assert.Contains(t, w.Body.String(), c.expectedToContain)
 		})
 	}
+}
+
+var validReleasePageCreateRequest = map[string]any{
+	"slug":           "example-slug",
+	"cover_media_id": "12c5ac7c-32a8-4107-8816-c7d4e05f8d74",
+	"artist":         "poterpevshie",
+	"title":          "word",
+	"links": []string{
+		"http://example.com",
+		"https://example2.com",
+	},
+}
+
+func TestOAPIValidator_SecurityContext(t *testing.T) {
+	t.Parallel()
+
+	spec, err := api.GetSwagger()
+	require.NoError(t, err)
+
+	body, err := json.Marshal(validReleasePageCreateRequest)
+	require.NoError(t, err)
+
+	w := httptest.NewRecorder()
+	// some protected endpoint
+	r := httptest.NewRequest(
+		http.MethodPost,
+		"/pages/releases",
+		bytes.NewReader(body),
+	)
+
+	r.Header.Set("Content-Type", "application/json")
+
+	called := false
+
+	h := middleware.OAPIValidator(logger.Noop, spec)(
+		http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				_, ok := r.Context().Value(
+					middleware.BearerAuthSecurityKey,
+				).([]string)
+
+				require.True(t, ok)
+
+				called = true
+			},
+		),
+	)
+
+	h.ServeHTTP(w, r)
+
+	require.True(t, called)
+}
+
+func TestOAPIValidator_SecurityContextNotPresent(t *testing.T) {
+	t.Parallel()
+
+	spec, err := api.GetSwagger()
+	require.NoError(t, err)
+
+	w := httptest.NewRecorder()
+	// some public endpoint
+	r := httptest.NewRequest(
+		http.MethodGet,
+		"/ping",
+		nil,
+	)
+
+	r.Header.Set("Content-Type", "application/json")
+
+	called := false
+
+	h := middleware.OAPIValidator(logger.Noop, spec)(
+		http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				_, ok := r.Context().Value(
+					middleware.BearerAuthSecurityKey,
+				).([]string)
+
+				require.False(t, ok)
+
+				called = true
+			},
+		),
+	)
+
+	h.ServeHTTP(w, r)
+
+	require.True(t, called)
 }
 
 func TestUrlRegexp(t *testing.T) {
@@ -165,17 +251,6 @@ func removedKeys(base map[string]any, keys ...string) map[string]any {
 	}
 
 	return res
-}
-
-var validReleasePageCreateRequest = map[string]any{
-	"slug":           "example-slug",
-	"cover_media_id": "12c5ac7c-32a8-4107-8816-c7d4e05f8d74",
-	"artist":         "poterpevshie",
-	"title":          "word",
-	"links": []string{
-		"http://example.com",
-		"https://example2.com",
-	},
 }
 
 var releasePagesTestCases = []requestValidationTestCase{
@@ -402,6 +477,20 @@ var releasePagesTestCases = []requestValidationTestCase{
 			validReleasePageCreateRequest,
 			map[string]any{
 				"title": "",
+			},
+		),
+		valid:  false,
+		reason: `title\": minimum string length is 1`,
+	},
+	{
+		name:   "multiple errors",
+		path:   "/pages/releases",
+		method: http.MethodPost,
+		body: merged(
+			validReleasePageCreateRequest,
+			map[string]any{
+				"title":          "",
+				"cover_media_id": "not_a_uuid",
 			},
 		),
 		valid:  false,

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -79,4 +80,14 @@ func TestWriteResponse(t *testing.T) {
 			assert.Len(t, h.Records(), 0, "should log no errors")
 		})
 	}
+}
+
+func TestEmptyResponse(t *testing.T) {
+	t.Parallel()
+
+	e := api.EmptyResponse{}
+
+	data, _ := json.Marshal(e)
+
+	assert.JSONEq(t, `{}`, string(data))
 }

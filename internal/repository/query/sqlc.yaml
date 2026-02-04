@@ -1,3 +1,4 @@
+# see: https://docs.sqlc.dev/en/latest/reference/config.html#go
 version: "2"
 sql:
   - engine: "postgresql"
@@ -8,11 +9,20 @@ sql:
         package: "pgquery"
         out: "./gen"
         sql_package: "pgx/v5"
+        initialisms:
+          - id
+          - ip
         overrides:
           - db_type: "uuid"
             go_type:
               import: "github.com/google/uuid"
               type: "UUID"
           - db_type: "timestamptz"
-            go_type:
-              type: "time.Time"
+            go_type: "time.Time"
+          - db_type: "timestamptz"
+            nullable: true
+            go_type: "time.Time"
+          - db_type: "pg_catalog.interval"
+            go_type: "time.Duration"
+          - db_type: "inet"
+            go_type: "string"

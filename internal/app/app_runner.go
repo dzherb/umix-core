@@ -34,7 +34,8 @@ func Run(cfgPaths []string) error {
 	instanceComponent := NewInstance(di)
 	valkeyComponent := NewValkey(di)
 	dbComponent := NewDB(di)
-	driveComponent := NewDrive(di)
+	authServiceComponent := NewAuthService(di)
+	driveServiceComponent := NewDriveService(di)
 	jobBackendComponent, jobExecutorComponent := NewWorkerPoolJobBackend(di)
 	jobDispatcherComponent := NewJobDispatcher(di)
 	cronScheduler := NewCronScheduler(di)
@@ -46,7 +47,8 @@ func Run(cfgPaths []string) error {
 		instanceComponent,
 		valkeyComponent,
 		dbComponent,
-		driveComponent,
+		authServiceComponent,
+		driveServiceComponent,
 		jobBackendComponent,
 		jobDispatcherComponent,
 		// For now handle all jobs within the same instance.

@@ -8,6 +8,12 @@ actions:
   - target: "$.components.schemas"
     description: "Fine tune go structs. See https://github.com/oapi-codegen/oapi-codegen?tab=readme-ov-file#openapi-extensions"
     update:
+      EmptyResponse:
+        x-go-type: empty
+      CreateSessionRequest:
+        properties:
+          email:
+            x-go-type: string
       UUID:
         x-go-type: uuid.UUID
         x-go-type-import:
@@ -39,6 +45,10 @@ actions:
               message:
                 x-order: 3
                 x-go-type-skip-optional-pointer: true
+      AuthenticationErrorResponse:
+        allOf:
+          - type: object
+            x-go-type: ErrorResponse
       EntityNotFoundErrorResponse:
         allOf:
           - type: object

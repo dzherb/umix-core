@@ -22,6 +22,20 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+const (
+	BearerAuthScopes         = "BearerAuth.Scopes"
+	RefreshTokenCookieScopes = "RefreshTokenCookie.Scopes"
+)
+
+// AccessTokenResponse defines model for AccessTokenResponse.
+type AccessTokenResponse struct {
+	// AccessToken Short-lived token for accessing protected endpoints
+	AccessToken string `json:"access_token"`
+}
+
+// AuthenticationErrorResponse defines model for AuthenticationErrorResponse.
+type AuthenticationErrorResponse = ErrorResponse
+
 // CreateReleasePageRequest defines model for CreateReleasePageRequest.
 type CreateReleasePageRequest struct {
 	Artist       string   `json:"artist,omitempty"`
@@ -30,6 +44,15 @@ type CreateReleasePageRequest struct {
 	Slug         string   `json:"slug"`
 	Title        string   `json:"title"`
 }
+
+// CreateSessionRequest defines model for CreateSessionRequest.
+type CreateSessionRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// EmptyResponse defines model for EmptyResponse.
+type EmptyResponse = empty
 
 // EntityNotFoundErrorResponse defines model for EntityNotFoundErrorResponse.
 type EntityNotFoundErrorResponse = ErrorResponse
@@ -124,6 +147,9 @@ type UUID = uuid.UUID
 // ValidationErrorResponse defines model for ValidationErrorResponse.
 type ValidationErrorResponse = ErrorResponse
 
+// CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
+type CreateSessionJSONRequestBody = CreateSessionRequest
+
 // InitMediaUploadJSONRequestBody defines body for InitMediaUpload for application/json ContentType.
 type InitMediaUploadJSONRequestBody = InitMediaUploadRequest
 
@@ -132,6 +158,50 @@ type CreateReleasePageJSONRequestBody = CreateReleasePageRequest
 
 // UpdateReleasePageJSONRequestBody defines body for UpdateReleasePage for application/json ContentType.
 type UpdateReleasePageJSONRequestBody = CreateReleasePageRequest
+
+type CreateSessionRequestObject struct {
+	Body *CreateSessionJSONRequestBody
+}
+
+type CreateSessionResponseObject interface {
+	VisitCreateSessionResponse(w http.ResponseWriter) error
+}
+
+func (r AccessTokenResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(r)
+}
+
+type RefreshSessionRequestObject struct {
+}
+
+type RefreshSessionResponseObject interface {
+	VisitRefreshSessionResponse(w http.ResponseWriter) error
+}
+
+func (r AccessTokenResponse) VisitRefreshSessionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(r)
+}
+
+type RevokeSessionRequestObject struct {
+	SessionID UUID `json:"session_id"`
+}
+
+type RevokeSessionResponseObject interface {
+	VisitRevokeSessionResponse(w http.ResponseWriter) error
+}
+
+func (r EmptyResponse) VisitRevokeSessionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(r)
+}
 
 type InitMediaUploadRequestObject struct {
 	Body *InitMediaUploadJSONRequestBody
@@ -225,6 +295,15 @@ func (r PingResponse) VisitPingResponse(w http.ResponseWriter) error {
 
 // HandlerInterface represents all server handlers.
 type HandlerInterface interface {
+	// Create a new session
+	// (POST /auth/sessions)
+	CreateSession(w http.ResponseWriter, r *http.Request, request CreateSessionRequestObject) (CreateSessionResponseObject, error)
+	// Refresh the current session
+	// (POST /auth/sessions/refresh)
+	RefreshSession(w http.ResponseWriter, r *http.Request, request RefreshSessionRequestObject) (RefreshSessionResponseObject, error)
+	// Revoke a session
+	// (POST /auth/sessions/{session_id}/revoke)
+	RevokeSession(w http.ResponseWriter, r *http.Request, request RevokeSessionRequestObject) (RevokeSessionResponseObject, error)
 	// Initiate a media file upload
 	// (POST /media/uploads)
 	InitMediaUpload(w http.ResponseWriter, r *http.Request, request InitMediaUploadRequestObject) (InitMediaUploadResponseObject, error)
@@ -249,6 +328,83 @@ type HandlerInterface interface {
 type HandlerInterfaceWrapper struct {
 	handler HandlerInterface
 	options Options
+}
+
+// CreateSession operation middleware
+func (hiw *HandlerInterfaceWrapper) CreateSession(w http.ResponseWriter, r *http.Request) {
+
+	var request CreateSessionRequestObject
+
+	var body CreateSessionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		hiw.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	response, err := hiw.handler.CreateSession(w, r, request)
+
+	if err != nil {
+		hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		return
+	}
+
+	if response != nil {
+		if err := response.VisitCreateSessionResponse(w); err != nil {
+			hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	}
+}
+
+// RefreshSession operation middleware
+func (hiw *HandlerInterfaceWrapper) RefreshSession(w http.ResponseWriter, r *http.Request) {
+
+	var request RefreshSessionRequestObject
+
+	response, err := hiw.handler.RefreshSession(w, r, request)
+
+	if err != nil {
+		hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		return
+	}
+
+	if response != nil {
+		if err := response.VisitRefreshSessionResponse(w); err != nil {
+			hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	}
+}
+
+// RevokeSession operation middleware
+func (hiw *HandlerInterfaceWrapper) RevokeSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionID UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		hiw.options.RequestErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	var request RevokeSessionRequestObject
+
+	request.SessionID = sessionID
+
+	response, err := hiw.handler.RevokeSession(w, r, request)
+
+	if err != nil {
+		hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		return
+	}
+
+	if response != nil {
+		if err := response.VisitRevokeSessionResponse(w); err != nil {
+			hiw.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	}
 }
 
 // InitMediaUpload operation middleware
@@ -512,6 +668,18 @@ type Options struct {
 	ResponseErrorHandlerFunc func(w http.ResponseWriter, r *http.Request, err error)
 }
 
+const (
+	CreateSessionPath       = "/auth/sessions"
+	RefreshSessionPath      = "/auth/sessions/refresh"
+	RevokeSessionPath       = "/auth/sessions/{session_id}/revoke"
+	InitMediaUploadPath     = "/media/uploads"
+	FinalizeMediaUploadPath = "/media/uploads/{upload_id}"
+	CreateReleasePagePath   = "/pages/releases"
+	GetReleasePagePath      = "/pages/releases/{id}"
+	UpdateReleasePagePath   = "/pages/releases/{id}"
+	PingPath                = "/ping"
+)
+
 // HandlerWithOptions creates http.Handler with additional options
 func HandlerWithOptions(hi HandlerInterface, options Options) http.Handler {
 	m := options.BaseRouter
@@ -525,12 +693,15 @@ func HandlerWithOptions(hi HandlerInterface, options Options) http.Handler {
 		options: options,
 	}
 
-	m.HandleFunc("POST "+options.BaseURL+"/media/uploads", wrapper.InitMediaUpload)
-	m.HandleFunc("POST "+options.BaseURL+"/media/uploads/{upload_id}", wrapper.FinalizeMediaUpload)
-	m.HandleFunc("POST "+options.BaseURL+"/pages/releases", wrapper.CreateReleasePage)
-	m.HandleFunc("GET "+options.BaseURL+"/pages/releases/{id}", wrapper.GetReleasePage)
-	m.HandleFunc("PATCH "+options.BaseURL+"/pages/releases/{id}", wrapper.UpdateReleasePage)
-	m.HandleFunc("GET "+options.BaseURL+"/ping", wrapper.Ping)
+	m.HandleFunc("POST "+options.BaseURL+CreateSessionPath, wrapper.CreateSession)
+	m.HandleFunc("POST "+options.BaseURL+RefreshSessionPath, wrapper.RefreshSession)
+	m.HandleFunc("POST "+options.BaseURL+RevokeSessionPath, wrapper.RevokeSession)
+	m.HandleFunc("POST "+options.BaseURL+InitMediaUploadPath, wrapper.InitMediaUpload)
+	m.HandleFunc("POST "+options.BaseURL+FinalizeMediaUploadPath, wrapper.FinalizeMediaUpload)
+	m.HandleFunc("POST "+options.BaseURL+CreateReleasePagePath, wrapper.CreateReleasePage)
+	m.HandleFunc("GET "+options.BaseURL+GetReleasePagePath, wrapper.GetReleasePage)
+	m.HandleFunc("PATCH "+options.BaseURL+UpdateReleasePagePath, wrapper.UpdateReleasePage)
+	m.HandleFunc("GET "+options.BaseURL+PingPath, wrapper.Ping)
 
 	return m
 }
@@ -538,38 +709,45 @@ func HandlerWithOptions(hi HandlerInterface, options Options) http.Handler {
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
-	"XwAAAP//9Uw0KgMqAAA=",
+	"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",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

@@ -33,7 +33,7 @@ func (suite *APITestSuite) TestMedia_InitMediaUpload_OK() {
 	driveService := newMockDriveService(suite.T())
 	driveService.EXPECT().
 		InitMediaUpload(mock.Anything, drive.InitMediaUploadParams{
-			UserID:    uuid.Nil,
+			UserID:    suite.AuthToken.UserID,
 			MimeType:  "image/png",
 			SizeBytes: 123,
 			MD5:       "pKlh1eo1ZAH9haFcxRo5+A==",
@@ -87,7 +87,7 @@ func (suite *APITestSuite) TestMedia_InitMediaUpload_DriveFailure() {
 	driveService := newMockDriveService(suite.T())
 	driveService.EXPECT().
 		InitMediaUpload(mock.Anything, drive.InitMediaUploadParams{
-			UserID:    uuid.Nil,
+			UserID:    suite.AuthToken.UserID,
 			MimeType:  "image/png",
 			SizeBytes: 123,
 			MD5:       "pKlh1eo1ZAH9haFcxRo5+A==",
@@ -104,7 +104,6 @@ func (suite *APITestSuite) TestMedia_InitMediaUpload_DriveFailure() {
 }
 
 func (suite *APITestSuite) TestMedia_FinalizeMediaUpload_OK() {
-	userID := uuid.Nil
 	uploadID := uuid.New()
 
 	w, r := suite.PreparedRecorderAndRequest(
@@ -117,13 +116,13 @@ func (suite *APITestSuite) TestMedia_FinalizeMediaUpload_OK() {
 	driveService.EXPECT().
 		FinalizeMediaUpload(mock.Anything, drive.FinalizeMediaUploadParams{
 			UploadID: uploadID,
-			UserID:   userID,
+			UserID:   suite.AuthToken.UserID,
 		}).
 		Return(
 			&model.MediaFile{
 				ID:        uploadID,
 				CreatedAt: time.Now(),
-				UserID:    userID,
+				UserID:    suite.AuthToken.UserID,
 				MimeType:  "image/png",
 				SizeBytes: 123,
 			},
@@ -177,7 +176,6 @@ func (suite *APITestSuite) TestMedia_FinalizeMediaUpload_Errors() {
 
 	for _, c := range caces {
 		suite.Run(c.driveErr.Error(), func() {
-			userID := uuid.Nil
 			uploadID := uuid.New()
 
 			w, r := suite.PreparedRecorderAndRequest(
@@ -190,7 +188,7 @@ func (suite *APITestSuite) TestMedia_FinalizeMediaUpload_Errors() {
 			driveService.EXPECT().
 				FinalizeMediaUpload(mock.Anything, drive.FinalizeMediaUploadParams{
 					UploadID: uploadID,
-					UserID:   userID,
+					UserID:   suite.AuthToken.UserID,
 				}).
 				Return(nil, c.driveErr)
 

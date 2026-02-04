@@ -32,6 +32,7 @@ const apiPrefix = "/api"
 func RootHandler(
 	log *slog.Logger,
 	apiImpl api.HandlerInterface,
+	tokenValidator tokenValidator,
 	cfg APIConfig,
 ) http.Handler {
 	spec, err := api.GetSwagger()
@@ -39,10 +40,7 @@ func RootHandler(
 		panic("parsing swagger spec: " + err.Error())
 	}
 
-	apiHandler := api.NewHTTPHandler(
-		log,
-		apiImpl,
-	)
+	apiHandler := api.NewHTTPHandler(log, apiImpl)
 
 	globalMiddlewares := []alice.Constructor{
 		middleware.WithTraceIDCtx(),
@@ -56,6 +54,7 @@ func RootHandler(
 		),
 		middleware.Timeout(log, cfg.ResponseTimeout),
 		middleware.OAPIValidator(log, spec),
+		middleware.Authenticator(log, tokenValidator),
 	}
 
 	apiHandler = alice.New(apiMiddlewares...).Then(apiHandler)

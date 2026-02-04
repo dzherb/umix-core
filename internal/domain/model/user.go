@@ -11,3 +11,17 @@ type User struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
+
+type Session struct {
+	ID            uuid.UUID
+	CreatedAt     time.Time
+	UserID        uuid.UUID
+	LastRefreshAt time.Time
+	UserAgent     string
+	IP            string
+}
+
+type TokenPair struct {
+	AccessToken  string
+	RefreshToken string
+}

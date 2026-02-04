@@ -2,18 +2,22 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
-	oapimiddleware "github.com/oapi-codegen/nethttp-middleware"
+	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
+	"github.com/getkin/kin-openapi/routers/gorillamux"
 
 	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
 )
 
-const URLRegexp = `^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$` //nolint:lll
+type securityCtxKey string
 
 // OAPIValidator creates a middleware that validates
 // requests against the provided openapi specification.
@@ -21,6 +25,66 @@ func OAPIValidator(
 	log *slog.Logger,
 	spec *openapi3.T,
 ) func(http.Handler) http.Handler {
+	// Disable host validation
+	spec.Servers = nil
+
+	router, err := gorillamux.NewRouter(spec)
+	if err != nil {
+		panic(err)
+	}
+
+	registerExtraFormatValidators()
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			route, pathParams, err := router.FindRoute(r)
+			if err != nil {
+				handleOAPIError(log, w, r, err)
+
+				return
+			}
+
+			ctxWithSecurity := r.Context()
+
+			requestValidationInput := &openapi3filter.RequestValidationInput{
+				Request:    r,
+				PathParams: pathParams,
+				Route:      route,
+				Options: &openapi3filter.Options{
+					MultiError: false,
+					AuthenticationFunc: func(
+						_ context.Context,
+						input *openapi3filter.AuthenticationInput,
+					) error {
+						// Do not handle authentication here,
+						// only enrich the context
+						ctxWithSecurity = context.WithValue( //nolint:fatcontext
+							ctxWithSecurity,
+							securityCtxKey(input.SecuritySchemeName),
+							input.Scopes,
+						)
+
+						return nil
+					},
+				},
+			}
+
+			err = openapi3filter.ValidateRequest(
+				r.Context(),
+				requestValidationInput,
+			)
+			if err != nil {
+				handleOAPIError(log, w, r, err)
+			}
+
+			next.ServeHTTP(w, r.WithContext(ctxWithSecurity))
+		})
+	}
+}
+
+const URLRegexp = `^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$` //nolint:lll
+
+func registerExtraFormatValidators() {
 	openapi3.DefineStringFormatValidator(
 		"uuid",
 		openapi3.NewRegexpFormatValidator(
@@ -31,91 +95,70 @@ func OAPIValidator(
 		"uri",
 		openapi3.NewRegexpFormatValidator(URLRegexp),
 	)
-
-	return oapimiddleware.OapiRequestValidatorWithOptions(
-		spec,
-		&oapimiddleware.Options{
-			DoNotValidateServers: true, // disable host validation
-			ErrorHandlerWithOpts: func(
-				_ context.Context,
-				err error,
-				w http.ResponseWriter,
-				r *http.Request,
-				opts oapimiddleware.ErrorHandlerOpts,
-			) {
-				validationErrorHandler(log, err, w, r, opts)
-			},
-		},
-	)
 }
 
-func validationErrorHandler( //nolint:funlen
+func handleOAPIError(
 	log *slog.Logger,
-	err error,
 	w http.ResponseWriter,
 	r *http.Request,
-	opts oapimiddleware.ErrorHandlerOpts,
+	err error,
 ) {
-	switch opts.StatusCode {
-	case http.StatusBadRequest:
+	if errors.Is(err, routers.ErrMethodNotAllowed) {
 		api.WriteErrorResponse(
 			log, w, r,
 			api.NewErrorResponse(
-				// we prefer 422 over 400 on validation failure
-				http.StatusUnprocessableEntity,
-				api.ValidationFailedErrorType,
-				err.Error(),
-			),
-		)
-
-	case http.StatusUnauthorized:
-		api.WriteErrorResponse(
-			log, w, r,
-			api.NewErrorResponse(
-				http.StatusUnauthorized,
-				api.SecurityRequirementsFailedErrorType,
-				err.Error(),
-			),
-		)
-	case http.StatusNotFound:
-		msg := err.Error()
-
-		if msg == "method not allowed" { // ugly...
-			api.WriteErrorResponse(
-				log, w, r,
-				api.NewErrorResponse(
-					http.StatusMethodNotAllowed,
-					api.MethodNotAllowedErrorType,
-					fmt.Sprintf(
-						"Method %s is not allowed for resource %s",
-						r.Method,
-						r.URL.Path,
-					),
+				http.StatusMethodNotAllowed,
+				api.MethodNotAllowedErrorType,
+				fmt.Sprintf(
+					"Method '%s' not allowed for resource %s",
+					r.Method, r.URL.Path,
 				),
-			)
+			),
+		)
 
-			return
-		}
+		return
+	}
 
+	if errors.Is(err, routers.ErrPathNotFound) {
 		api.WriteErrorResponse(
 			log, w, r,
 			api.NewErrorResponse(
 				http.StatusNotFound,
 				api.ResourceDoesNotExistErrorType,
 				fmt.Sprintf(
-					"API resource %s does not exist",
+					"Resource %s does not exist",
 					r.RequestURI,
 				),
 			),
 		)
-	default:
-		log.ErrorContext(
-			r.Context(),
-			"unexpected status code from oapi validator",
-			slog.Int("status_code", opts.StatusCode),
-			logger.ErrorAttr(err),
+
+		return
+	}
+
+	var reqErr *openapi3filter.RequestError
+
+	if errors.As(err, &reqErr) {
+		api.WriteErrorResponse(
+			log, w, r,
+			api.NewErrorResponse(
+				http.StatusUnprocessableEntity,
+				api.ValidationFailedErrorType,
+				// openapi errors seem to be multi-line
+				// with a decent message on the first.
+				strings.Split(reqErr.Error(), "\n")[0],
+			),
 		)
 
-		api.WriteErrorResponse(log, w, r, api.DefaultInternalError)
+		return
 	}
+
+	// This should never happen today, but if the upstream code changes,
+	// we don't want to crash the server.
+	log.ErrorContext(
+		r.Context(),
+		"unexpected error from openapi3filter.ValidateRequest",
+		logger.ErrorAttr(err),
+	)
+
+	api.WriteErrorResponse(log, w, r, api.DefaultInternalError)
 }

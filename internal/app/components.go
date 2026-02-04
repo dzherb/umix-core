@@ -20,6 +20,7 @@ import (
 	"umix/internal/logger"
 	"umix/internal/repository"
 	"umix/internal/scheduler"
+	"umix/internal/service/auth"
 	"umix/internal/service/drive"
 	"umix/internal/transport/rest"
 	"umix/internal/transport/rest/handler"
@@ -38,7 +39,8 @@ var (
 	LogDependency           = DefineDependency[*slog.Logger]("log")
 	DBDependency            = DefineDependency[*pgxpool.Pool]("db")
 	ValkeyDependency        = DefineDependency[valkey.Client]("valkey")
-	DriveDependency         = DefineDependency[*drive.Drive]("drive")
+	DriveServiceDependency  = DefineDependency[*drive.Drive]("drive")
+	AuthServiceDependency   = DefineDependency[*auth.Auth]("auth")
 	CleanerDependency       = DefineDependency[*drive.Cleaner]("cleaner")
 	WorkerPoolDependency    = DefineDependency[*job.WorkerPoolBackend]("wp")
 	JobDispatcherDependency = DefineDependency[*job.Dispatcher]("dispatcher")
@@ -216,14 +218,17 @@ func (c *ServerComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 
 	c.log = LogDependency.MustGet(c.di)
 	instance := InstanceDependency.MustGet(c.di)
-	driveService := DriveDependency.MustGet(c.di)
+	driveService := DriveServiceDependency.MustGet(c.di)
+	authService := AuthServiceDependency.MustGet(c.di)
 
 	h := rest.RootHandler(
 		c.log,
 		handler.NewAPIHandler(
 			handler.NewPingHandler(instance),
+			handler.NewAuthHandler(authService),
 			handler.NewMediaHandler(c.log, driveService),
 		),
+		authService,
 		apiConfig(cfg),
 	)
 
@@ -256,15 +261,18 @@ func (c *ServerComponent) Stop(ctx context.Context) error {
 	return nil
 }
 
-type DriveComponent struct {
+type DriveServiceComponent struct {
 	di *Container
 }
 
-func NewDrive(di *Container) *DriveComponent {
-	return &DriveComponent{di: di}
+func NewDriveService(di *Container) *DriveServiceComponent {
+	return &DriveServiceComponent{di: di}
 }
 
-func (c *DriveComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
+func (c *DriveServiceComponent) Start(
+	ctx context.Context,
+	cfg *koanf.Koanf,
+) error {
 	s3Cfg, err := s3Config(cfg)
 	if err != nil {
 		return err
@@ -285,7 +293,7 @@ func (c *DriveComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 	s3Client := drive.NewS3Client(minioClient)
 	mediaRepo := repository.NewMediaFilesRepository(db)
 
-	DriveDependency.Set(
+	DriveServiceDependency.Set(
 		c.di,
 		drive.New(log, s3Client, db, mediaRepo),
 	)
@@ -294,6 +302,42 @@ func (c *DriveComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		c.di,
 		drive.NewCleaner(log, mediaRepo, s3Client),
 	)
+
+	return nil
+}
+
+type AuthServiceComponent struct {
+	di *Container
+}
+
+func NewAuthService(di *Container) *AuthServiceComponent {
+	return &AuthServiceComponent{di: di}
+}
+
+func (c *AuthServiceComponent) Start(
+	ctx context.Context,
+	cfg *koanf.Koanf,
+) error {
+	authCfg, err := authConfig(cfg)
+	if err != nil {
+		return err
+	}
+
+	db := DBDependency.MustGet(c.di)
+	log := LogDependency.MustGet(c.di)
+
+	usersRepo := repository.NewUsersRepository(db)
+	sessionsRepo := repository.NewAuthSessionsRepository(db)
+
+	authService := auth.New(
+		log,
+		db,
+		usersRepo,
+		sessionsRepo,
+		authCfg,
+	)
+
+	AuthServiceDependency.Set(c.di, authService)
 
 	return nil
 }
@@ -442,7 +486,7 @@ func (c *CronSchedulerComponent) Start(
 
 	err := c.scheduler.Schedule(
 		ctx,
-		"* * * * *",
+		"*/3 * * * *",
 		&jobdef.Ping{OK: true},
 		scheduler.CronScheduleOptions{},
 	)

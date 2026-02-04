@@ -2,11 +2,16 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
 	"umix/internal/domain/model"
 	"umix/internal/repository/query/gen"
+)
+
+var (
+	ErrUserNotFound = errors.New("user not found")
 )
 
 type UsersRepository struct {

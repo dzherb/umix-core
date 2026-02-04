@@ -7,12 +7,14 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+
+	"umix/pkg/secret"
 )
 
 type Config struct {
 	Endpoint  string
-	AccessKey string
-	SecretKey string
+	AccessKey secret.Secret
+	SecretKey secret.Secret
 	UseSSL    bool
 }
 
@@ -28,7 +30,11 @@ func NewMinioClient(
 	client, err := minio.New(
 		cfg.Endpoint,
 		&minio.Options{
-			Creds:  credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
+			Creds: credentials.NewStaticV4(
+				cfg.AccessKey.UnsafeString(),
+				cfg.SecretKey.UnsafeString(),
+				"",
+			),
 			Secure: cfg.UseSSL,
 		},
 	)

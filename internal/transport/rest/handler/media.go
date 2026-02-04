@@ -6,10 +6,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/google/uuid"
-
 	"umix/internal/domain/model"
 	"umix/internal/logger"
+	"umix/internal/service/auth"
 	"umix/internal/service/drive"
 	"umix/internal/transport/rest/api"
 )
@@ -45,7 +44,7 @@ func (h *MediaHandler) InitMediaUpload(
 	r *http.Request,
 	request api.InitMediaUploadRequestObject,
 ) (api.InitMediaUploadResponseObject, error) {
-	userID := uuid.Nil // todo set after auth implementation
+	userID := auth.MustGetTokenFromContext(r.Context()).UserID
 
 	upload, err := h.driveService.InitMediaUpload(
 		r.Context(),
@@ -80,7 +79,7 @@ func (h *MediaHandler) FinalizeMediaUpload(
 	r *http.Request,
 	request api.FinalizeMediaUploadRequestObject,
 ) (api.FinalizeMediaUploadResponseObject, error) {
-	userID := uuid.Nil // todo set after auth implementation
+	userID := auth.MustGetTokenFromContext(r.Context()).UserID
 
 	media, err := h.driveService.
 		FinalizeMediaUpload(

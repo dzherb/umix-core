@@ -16,6 +16,11 @@ type Options struct {
     ResponseErrorHandlerFunc func(w http.ResponseWriter, r *http.Request, err error)
 }
 
+const (
+{{range .}}
+    {{.OperationId}}Path = "{{.Path | swaggerUriToStdHttpUri}}"{{end}}
+)
+
 // HandlerWithOptions creates http.Handler with additional options
 func HandlerWithOptions(hi HandlerInterface, options Options) http.Handler {
 	m := options.BaseRouter
@@ -29,7 +34,7 @@ func HandlerWithOptions(hi HandlerInterface, options Options) http.Handler {
 		options: options,
 	}
 {{end}}
-{{range .}}m.HandleFunc("{{.Method }} "+options.BaseURL+"{{.Path | swaggerUriToStdHttpUri}}", wrapper.{{.OperationId}})
+{{range .}}m.HandleFunc("{{.Method }} "+options.BaseURL+{{.OperationId}}Path, wrapper.{{.OperationId}})
 {{end}}
 	return m
 }
