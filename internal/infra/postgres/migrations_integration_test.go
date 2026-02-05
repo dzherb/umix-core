@@ -2,7 +2,6 @@ package postgres_test
 
 import (
 	"database/sql"
-	"os"
 	"testing"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -17,7 +16,7 @@ type MigrationsTestSuite struct {
 }
 
 func (suite *MigrationsTestSuite) TestStairway() {
-	goose.SetBaseFS(os.DirFS("./migrations"))
+	goose.SetBaseFS(testkit.MigrationsFS(suite.T()))
 
 	_ = goose.SetDialect("postgres")
 

@@ -3,7 +3,11 @@ package testkit
 import (
 	"context"
 	"database/sql"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -68,7 +72,7 @@ func (suite *MigratedPostgresContainerTestSuite) SetupSuite() {
 
 	_ = goose.SetDialect("postgres")
 
-	goose.SetBaseFS(os.DirFS("../infra/postgres/migrations"))
+	goose.SetBaseFS(MigrationsFS(suite.T()))
 	goose.SetLogger(logger.SlogToStdLog(logger.Noop, 0))
 
 	db, err := sql.Open("pgx", suite.PostgresDSN)
@@ -103,4 +107,18 @@ func (suite *MigratedPostgresContainerTestSuite) TearDownTest() {
 	if err != nil {
 		panic("failed to restore database: " + err.Error())
 	}
+}
+
+func MigrationsFS(t *testing.T) fs.FS {
+	t.Helper()
+
+	_, currentFile, _, ok := runtime.Caller(0)
+	if !ok {
+		panic("unable to determine the current file path")
+	}
+
+	return os.DirFS(filepath.Join(
+		filepath.Dir(currentFile),
+		"../infra/postgres/migrations",
+	))
 }
