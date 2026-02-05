@@ -1,0 +1,21 @@
+# see: https://docs.sqlc.dev/en/latest/reference/config.html#go
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries: "./sql"
+    schema: "../../infra/postgres/migrations"
+    database:
+      uri: ${DATABASE_URI}
+    rules:
+      # see: https://docs.sqlc.dev/en/latest/howto/vet.html
+      - sqlc/db-prepare
+      - postgresql-query-too-costly
+      - postgresql-no-seq-scan
+
+rules:
+  - name: postgresql-query-too-costly
+    message: "Query plan is too costly (> 100)"
+    rule: "postgresql.explain.plan.total_cost > 100.0"
+  - name: postgresql-no-seq-scan
+    message: "Query plan results in a sequential scan"
+    rule: "postgresql.explain.plan.node_type == 'Seq Scan'"

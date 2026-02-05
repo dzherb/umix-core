@@ -14,6 +14,14 @@ test:
 lint:
 	@golangci-lint run
 
+.PHONY: lint-sqlc
+lint-sqlc:
+	@./scripts/lint_sqlc.sh
+
+.PHONY: lint-sqlc-debug
+lint-sqlc-debug:
+	@SQLCDEBUG=dumpexplain=1 ./scripts/lint_sqlc.sh
+
 .PHONY: lint-openapi
 lint-openapi:
 	@npx @redocly/cli@latest --config=./redocly.yaml lint ./api/openapi.yaml
