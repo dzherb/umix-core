@@ -37,6 +37,6 @@ packages:
     interfaces:
       Tx:
         config:
-          dir: internal/testkit
+          dir: .
           pkgname: testkit
-          filename: "mocks.go"
+          filename: "common_mocks.go"

@@ -24,7 +24,7 @@ fmt:
 
 .PHONY: gen-mocks
 gen-mocks:
-	@mockery
+	@go generate ./internal/testkit/generate_mocks.go
 
 .PHONY: gen-server
 gen-server:
