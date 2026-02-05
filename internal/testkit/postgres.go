@@ -3,13 +3,13 @@ package testkit
 import (
 	"context"
 	"database/sql"
+	"os"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/suite"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
-	"umix/internal/infra/postgres/migrations"
 	"umix/internal/logger"
 )
 
@@ -68,7 +68,7 @@ func (suite *MigratedPostgresContainerTestSuite) SetupSuite() {
 
 	_ = goose.SetDialect("postgres")
 
-	goose.SetBaseFS(migrations.FS)
+	goose.SetBaseFS(os.DirFS("../infra/postgres/migrations"))
 	goose.SetLogger(logger.SlogToStdLog(logger.Noop, 0))
 
 	db, err := sql.Open("pgx", suite.PostgresDSN)
