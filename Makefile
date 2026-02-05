@@ -34,8 +34,12 @@ gen-server:
 gen-queries:
 	@go generate ./internal/repository/query
 
+.PHONY: gen-schema
+gen-schema:
+	@./scripts/schema.sh
+
 .PHONY: gen-all
-gen-all: gen-mocks
+gen-all: gen-mocks gen-schema
 	@go generate ./...
 
 .PHONY: migrations
