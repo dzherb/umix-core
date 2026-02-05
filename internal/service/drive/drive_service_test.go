@@ -33,6 +33,7 @@ import (
 	"umix/internal/repository"
 	"umix/internal/service/drive"
 	"umix/internal/testkit"
+	"umix/pkg/secret"
 )
 
 func TestMediaObjectKey(t *testing.T) {
@@ -567,8 +568,8 @@ func (suite *DriveIntegrationTestSuite) SetupSuite() {
 	suite.minioContainer = minioContainer
 	suite.minioCfg = minioInfra.Config{
 		Endpoint:  endpoint,
-		AccessKey: minioContainer.Username,
-		SecretKey: minioContainer.Password,
+		AccessKey: secret.New(minioContainer.Username),
+		SecretKey: secret.New(minioContainer.Password),
 		UseSSL:    false,
 	}
 
