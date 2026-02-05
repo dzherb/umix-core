@@ -34,10 +34,10 @@ func Run(cfgPaths []string) error {
 	instanceComponent := NewInstance(di)
 	valkeyComponent := NewValkey(di)
 	dbComponent := NewDB(di)
-	authServiceComponent := NewAuthService(di)
-	driveServiceComponent := NewDriveService(di)
 	jobBackendComponent, jobExecutorComponent := NewWorkerPoolJobBackend(di)
 	jobDispatcherComponent := NewJobDispatcher(di)
+	authServiceComponent := NewAuthService(di)
+	driveServiceComponent := NewDriveService(di)
 	cronScheduler := NewCronScheduler(di)
 	serverComponent := NewServer(di)
 
@@ -47,11 +47,11 @@ func Run(cfgPaths []string) error {
 		instanceComponent,
 		valkeyComponent,
 		dbComponent,
-		authServiceComponent,
-		driveServiceComponent,
 		jobBackendComponent,
 		jobDispatcherComponent,
-		// For now handle all jobs within the same instance.
+		authServiceComponent,
+		driveServiceComponent,
+		// For now, handle all the jobs within the same instance.
 		jobExecutorComponent,
 		cronScheduler,
 		serverComponent,

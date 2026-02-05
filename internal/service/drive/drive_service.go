@@ -14,6 +14,8 @@ import (
 	"github.com/minio/minio-go/v7"
 
 	"umix/internal/domain/model"
+	"umix/internal/job"
+	"umix/internal/job/jobdef"
 	"umix/internal/logger"
 	"umix/internal/repository"
 )
@@ -37,6 +39,7 @@ type Drive struct {
 	s3Client       s3Client
 	db             db
 	mediaFilesRepo mediaFilesRepository
+	jobDispatcher  jobDispatcher
 }
 
 func New(
@@ -44,12 +47,14 @@ func New(
 	s3Client s3Client,
 	db db,
 	mediaFilesRepo mediaFilesRepository,
+	jobDispatcher jobDispatcher,
 ) *Drive {
 	return &Drive{
 		log:            log,
 		s3Client:       s3Client,
 		db:             db,
 		mediaFilesRepo: mediaFilesRepo,
+		jobDispatcher:  jobDispatcher,
 	}
 }
 
@@ -216,6 +221,19 @@ func (d *Drive) FinalizeMediaUpload( //nolint:funlen
 	)
 	if err != nil {
 		return nil, err
+	}
+
+	err = d.jobDispatcher.Dispatch(
+		ctx,
+		&jobdef.CheckMediaFile{
+			MediaID: media.ID,
+		},
+		job.DispatchOptions{},
+	)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"dispatch CheckMediaFile job: %w", err,
+		)
 	}
 
 	err = tx.Commit(ctx)

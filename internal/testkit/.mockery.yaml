@@ -6,13 +6,6 @@ pkgname: '{{.SrcPackageName}}_test'
 structname: '{{.Mock}}{{firstUpper .InterfaceName}}'
 formatter: gofmt
 packages:
-  umix/internal/service/drive:
-    interfaces:
-      db:
-        config:
-          structname: '{{.Mock}}DB'
-      s3Client:
-      mediaFilesRepository:
   umix/internal/job:
     interfaces:
       Handler:
@@ -27,6 +20,14 @@ packages:
           structname: '{{.Mock}}DB'
       usersRepository:
       sessionsRepository:
+  umix/internal/service/drive:
+    interfaces:
+      db:
+        config:
+          structname: '{{.Mock}}DB'
+      s3Client:
+      mediaFilesRepository:
+      jobDispatcher:
   umix/internal/transport/rest/handler:
     interfaces:
       driveService:

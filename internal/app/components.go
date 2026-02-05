@@ -280,6 +280,7 @@ func (c *DriveServiceComponent) Start(
 
 	log := LogDependency.MustGet(c.di)
 	db := DBDependency.MustGet(c.di)
+	dispatcher := JobDispatcherDependency.MustGet(c.di)
 
 	minioClient, err := minioInfra.NewMinioClient(
 		ctx,
@@ -295,7 +296,13 @@ func (c *DriveServiceComponent) Start(
 
 	DriveServiceDependency.Set(
 		c.di,
-		drive.New(log, s3Client, db, mediaRepo),
+		drive.New(
+			log,
+			s3Client,
+			db,
+			mediaRepo,
+			dispatcher,
+		),
 	)
 
 	CleanerDependency.Set(
@@ -315,7 +322,7 @@ func NewAuthService(di *Container) *AuthServiceComponent {
 }
 
 func (c *AuthServiceComponent) Start(
-	ctx context.Context,
+	_ context.Context,
 	cfg *koanf.Koanf,
 ) error {
 	authCfg, err := authConfig(cfg)
@@ -398,6 +405,16 @@ func (c *WorkerPoolJobExecutorComponent) Start(
 		c.log,
 		c.backend,
 		jobHandler.NewPingHandler(c.log),
+	)
+	if err != nil {
+		return err
+	}
+
+	err = job.RegisterHandler(
+		ctx,
+		c.log,
+		c.backend,
+		jobHandler.NewCheckMediaFileHandler(),
 	)
 	if err != nil {
 		return err

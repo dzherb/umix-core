@@ -19,6 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"umix/internal/domain/model"
+	"umix/internal/job"
+	"umix/internal/job/jobdef"
 	"umix/internal/logger"
 	"umix/internal/repository"
 	"umix/internal/service/drive"
@@ -98,6 +100,7 @@ func TestInitMediaUpload_OK(t *testing.T) {
 	tx := testkit.NewMockTx(t)
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
+	dispatcher := newMockJobDispatcher(t)
 
 	beginCall := db.EXPECT().
 		BeginTx(mock.Anything, pgx.TxOptions{}).
@@ -153,7 +156,13 @@ func TestInitMediaUpload_OK(t *testing.T) {
 			},
 		)
 
-	driveService := drive.New(logger.Noop, s3, db, repo)
+	driveService := drive.New(
+		logger.Noop,
+		s3,
+		db,
+		repo,
+		dispatcher,
+	)
 
 	upload, err := driveService.InitMediaUpload(
 		context.Background(),
@@ -190,6 +199,7 @@ func TestInitMediaUpload_CreateUploadingFails(t *testing.T) {
 	tx := testkit.NewMockTx(t)
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
+	dispatcher := newMockJobDispatcher(t)
 
 	db.EXPECT().BeginTx(mock.Anything, pgx.TxOptions{}).Return(tx, nil)
 	tx.EXPECT().Rollback(mock.Anything).Return(nil)
@@ -205,7 +215,13 @@ func TestInitMediaUpload_CreateUploadingFails(t *testing.T) {
 		},
 	).Return(nil, dbErr)
 
-	driveService := drive.New(logger.Noop, s3, db, repo)
+	driveService := drive.New(
+		logger.Noop,
+		s3,
+		db,
+		repo,
+		dispatcher,
+	)
 
 	_, err := driveService.InitMediaUpload(
 		context.Background(),
@@ -243,6 +259,7 @@ func TestInitMediaUpload_PresignFails(t *testing.T) {
 	tx := testkit.NewMockTx(t)
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
+	dispatcher := newMockJobDispatcher(t)
 
 	db.EXPECT().BeginTx(mock.Anything, pgx.TxOptions{}).Return(tx, nil)
 	tx.EXPECT().Rollback(mock.Anything).Return(nil)
@@ -268,7 +285,13 @@ func TestInitMediaUpload_PresignFails(t *testing.T) {
 		mock.Anything,
 	).Return(nil, s3Err)
 
-	driveService := drive.New(logger.Noop, s3, db, repo)
+	driveService := drive.New(
+		logger.Noop,
+		s3,
+		db,
+		repo,
+		dispatcher,
+	)
 
 	_, err := driveService.InitMediaUpload(
 		context.Background(),
@@ -283,6 +306,11 @@ func TestInitMediaUpload_PresignFails(t *testing.T) {
 	require.ErrorIs(t, err, s3Err)
 }
 
+var jpegHeader = []byte{
+	0xFF, 0xD8, 0xFF, 0xE0, // JPEG magic
+	0x00, 0x10, 'J', 'F', 'I', 'F',
+}
+
 func TestFinalizeMediaUpload_OK(t *testing.T) {
 	t.Parallel()
 
@@ -293,18 +321,14 @@ func TestFinalizeMediaUpload_OK(t *testing.T) {
 	tx := testkit.NewMockTx(t)
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
-
-	const (
-		size     = 100
-		mimeType = drive.MimeTypeImageJpeg
-	)
+	dispatcher := newMockJobDispatcher(t)
 
 	mediaFromDB := &model.MediaFile{
 		ID:        mediaID,
 		CreatedAt: time.Now().Add(-10 * time.Second),
 		UserID:    userID,
-		MimeType:  mimeType,
-		SizeBytes: size,
+		MimeType:  drive.MimeTypeImageJpeg,
+		SizeBytes: 100,
 	}
 
 	db.EXPECT().
@@ -343,11 +367,6 @@ func TestFinalizeMediaUpload_OK(t *testing.T) {
 			from int64,
 			to int64,
 		) (io.ReadCloser, error) {
-			jpegHeader := []byte{
-				0xFF, 0xD8, 0xFF, 0xE0, // JPEG magic
-				0x00, 0x10, 'J', 'F', 'I', 'F',
-			}
-
 			return io.NopCloser(bytes.NewReader(jpegHeader)), nil
 		})
 
@@ -361,7 +380,21 @@ func TestFinalizeMediaUpload_OK(t *testing.T) {
 		).
 		Return(mediaFromDB, nil)
 
-	driveService := drive.New(logger.Noop, s3, db, repo)
+	dispatcher.EXPECT().
+		Dispatch(
+			mock.Anything,
+			&jobdef.CheckMediaFile{MediaID: mediaID},
+			job.DispatchOptions{},
+		).
+		Return(nil)
+
+	driveService := drive.New(
+		logger.Noop,
+		s3,
+		db,
+		repo,
+		dispatcher,
+	)
 
 	media, err := driveService.FinalizeMediaUpload(
 		context.Background(),
@@ -385,6 +418,7 @@ func TestFinalizeMediaUpload_MediaNotFound(t *testing.T) {
 	tx := testkit.NewMockTx(t)
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
+	dispatcher := newMockJobDispatcher(t)
 
 	db.EXPECT().
 		BeginTx(mock.Anything, mock.Anything).
@@ -397,7 +431,13 @@ func TestFinalizeMediaUpload_MediaNotFound(t *testing.T) {
 		LockUploading(mock.Anything, mediaID).
 		Return(nil, repository.ErrMediaFileNotFound)
 
-	driveService := drive.New(logger.Noop, s3, db, repo)
+	driveService := drive.New(
+		logger.Noop,
+		s3,
+		db,
+		repo,
+		dispatcher,
+	)
 
 	_, err := driveService.FinalizeMediaUpload(
 		context.Background(),
@@ -420,6 +460,7 @@ func TestFinalizeMediaUpload_UploadExpired(t *testing.T) {
 	tx := testkit.NewMockTx(t)
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
+	dispatcher := newMockJobDispatcher(t)
 
 	db.EXPECT().
 		BeginTx(mock.Anything, mock.Anything).
@@ -442,7 +483,13 @@ func TestFinalizeMediaUpload_UploadExpired(t *testing.T) {
 			nil,
 		)
 
-	driveService := drive.New(logger.Noop, s3, db, repo)
+	driveService := drive.New(
+		logger.Noop,
+		s3,
+		db,
+		repo,
+		dispatcher,
+	)
 
 	_, err := driveService.FinalizeMediaUpload(
 		context.Background(),
@@ -473,6 +520,7 @@ func TestFinalizeMediaUpload_FileNotUploaded(t *testing.T) {
 	tx := testkit.NewMockTx(t)
 	repo := newMockMediaFilesRepository(t)
 	s3 := newMockS3Client(t)
+	dispatcher := newMockJobDispatcher(t)
 
 	db.
 		EXPECT().
@@ -501,7 +549,13 @@ func TestFinalizeMediaUpload_FileNotUploaded(t *testing.T) {
 			},
 		)
 
-	driveService := drive.New(logger.Noop, s3, db, repo)
+	driveService := drive.New(
+		logger.Noop,
+		s3,
+		db,
+		repo,
+		dispatcher,
+	)
 
 	_, err := driveService.FinalizeMediaUpload(
 		context.Background(),
@@ -512,4 +566,93 @@ func TestFinalizeMediaUpload_FileNotUploaded(t *testing.T) {
 	)
 
 	assert.ErrorIs(t, err, drive.ErrFileNotUploaded)
+}
+
+func TestFinalizeMediaUpload_DispatchFailed(t *testing.T) {
+	t.Parallel()
+
+	mediaID := uuid.New()
+	userID := uuid.New()
+
+	db := newMockDB(t)
+	tx := testkit.NewMockTx(t)
+	repo := newMockMediaFilesRepository(t)
+	s3 := newMockS3Client(t)
+	dispatcher := newMockJobDispatcher(t)
+
+	mediaFromDB := &model.MediaFile{
+		ID:        mediaID,
+		CreatedAt: time.Now().Add(-10 * time.Second),
+		UserID:    userID,
+		MimeType:  drive.MimeTypeImageJpeg,
+		SizeBytes: 100,
+	}
+
+	db.EXPECT().
+		BeginTx(mock.Anything, mock.Anything).
+		Return(tx, nil).
+		Once()
+
+	tx.EXPECT().
+		Rollback(mock.Anything).
+		Return(nil)
+
+	repo.
+		EXPECT().
+		LockUploading(mock.Anything, mediaID).
+		Return(mediaFromDB, nil)
+
+	s3.
+		EXPECT().
+		GetObjectRange(
+			mock.Anything,
+			drive.MediaFilesBucketName,
+			drive.BuildMediaFileObjectKey(mediaFromDB),
+			int64(0), mock.Anything,
+		).
+		RunAndReturn(func(
+			ctx context.Context,
+			bucket string,
+			key string,
+			from int64,
+			to int64,
+		) (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(jpegHeader)), nil
+		})
+
+	repo.
+		EXPECT().
+		UpdateStatus(
+			mock.Anything,
+			mediaID,
+			repository.MediaFileStatusUploading,
+			repository.MediaFileStatusReady,
+		).
+		Return(mediaFromDB, nil)
+
+	dispatcher.EXPECT().
+		Dispatch(
+			mock.Anything,
+			&jobdef.CheckMediaFile{MediaID: mediaID},
+			job.DispatchOptions{},
+		).
+		Return(fmt.Errorf("dispatch error"))
+
+	driveService := drive.New(
+		logger.Noop,
+		s3,
+		db,
+		repo,
+		dispatcher,
+	)
+
+	_, err := driveService.FinalizeMediaUpload(
+		context.Background(),
+		drive.FinalizeMediaUploadParams{
+			UploadID: mediaID,
+			UserID:   userID,
+		},
+	)
+
+	require.ErrorContains(t, err, "dispatch error")
 }

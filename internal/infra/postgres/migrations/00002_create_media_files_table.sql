@@ -5,7 +5,7 @@ CREATE TABLE media_files (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     status TEXT NOT NULL DEFAULT 'uploading' CHECK (
-        status IN ('uploading', 'ready')
+        status IN ('uploading', 'ready', 'blocked')
     ),
     mime_type TEXT NOT NULL CHECK (
         mime_type IN ('image/jpeg', 'image/png', 'image/webp')

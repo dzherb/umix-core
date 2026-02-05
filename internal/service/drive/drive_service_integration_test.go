@@ -20,6 +20,8 @@ import (
 	"umix/internal/domain/model"
 	minioInfra "umix/internal/infra/minio"
 	"umix/internal/infra/postgres"
+	"umix/internal/job"
+	"umix/internal/job/handler"
 	"umix/internal/logger"
 	"umix/internal/repository"
 	"umix/internal/service/drive"
@@ -125,12 +127,23 @@ func (suite *DriveIntegrationTestSuite) BeforeTest(_, _ string) {
 	)
 	suite.Require().NoError(err)
 
+	jobBackend := job.NewImmediateBackend()
+
+	err = job.RegisterHandler(
+		context.Background(),
+		logger.Noop,
+		jobBackend,
+		handler.NewCheckMediaFileHandler(),
+	)
+	suite.Require().NoError(err)
+
 	suite.db = db
 	suite.driveService = drive.New(
 		logger.Noop,
 		drive.NewS3Client(client),
 		db,
 		repository.NewMediaFilesRepository(db),
+		job.NewDispatcher(logger.Noop, jobBackend),
 	)
 
 	file, err := os.Open(testJPGFilePath)

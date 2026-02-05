@@ -12,6 +12,7 @@ import (
 	"github.com/minio/minio-go/v7"
 
 	"umix/internal/domain/model"
+	"umix/internal/job"
 	"umix/internal/repository"
 )
 
@@ -59,4 +60,12 @@ type s3Client interface {
 		bucketName string,
 		objectsCh <-chan minio.ObjectInfo,
 	) <-chan minio.RemoveObjectError
+}
+
+type jobDispatcher interface {
+	Dispatch(
+		ctx context.Context,
+		job job.Job,
+		opts job.DispatchOptions,
+	) error
 }
