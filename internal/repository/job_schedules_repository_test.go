@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	valkeyMock "github.com/valkey-io/valkey-go/mock"
-	"go.uber.org/mock/gomock"
 
 	"umix/internal/repository"
+	"umix/internal/testkit"
 )
 
 const testJobScheduleKey = "test.job:*/2 * * * *"
@@ -19,18 +19,18 @@ const testJobScheduleKey = "test.job:*/2 * * * *"
 func TestJobSchedulesRepository_GetLastRun_OK(t *testing.T) {
 	t.Parallel()
 
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
 	ctx := context.Background()
-	client := valkeyMock.NewClient(ctrl)
+	client := testkit.NewMockValkeyClient(t)
 	repo := repository.NewJobSchedulesRepository(client)
 	lastRun := time.Now().Add(-10 * time.Minute)
 
 	client.EXPECT().
 		Do(
 			ctx,
-			valkeyMock.Match("GET", repository.JobSchedulesPrefix+testJobScheduleKey),
+			valkeyMock.Match(
+				"GET",
+				repository.JobSchedulesPrefix+testJobScheduleKey,
+			),
 		).
 		Return(valkeyMock.Result(
 			valkeyMock.ValkeyInt64(lastRun.Unix()),
@@ -45,17 +45,17 @@ func TestJobSchedulesRepository_GetLastRun_OK(t *testing.T) {
 func TestJobSchedulesRepository_GetLastRun_NotFound(t *testing.T) {
 	t.Parallel()
 
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
 	ctx := context.Background()
-	client := valkeyMock.NewClient(ctrl)
+	client := testkit.NewMockValkeyClient(t)
 	repo := repository.NewJobSchedulesRepository(client)
 
 	client.EXPECT().
 		Do(
 			ctx,
-			valkeyMock.Match("GET", repository.JobSchedulesPrefix+testJobScheduleKey),
+			valkeyMock.Match(
+				"GET",
+				repository.JobSchedulesPrefix+testJobScheduleKey,
+			),
 		).
 		Return(valkeyMock.Result(valkeyMock.ValkeyNil()))
 
@@ -67,11 +67,8 @@ func TestJobSchedulesRepository_GetLastRun_NotFound(t *testing.T) {
 func TestJobSchedulesRepository_SetLastRun_OK(t *testing.T) {
 	t.Parallel()
 
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
 	ctx := context.Background()
-	client := valkeyMock.NewClient(ctrl)
+	client := testkit.NewMockValkeyClient(t)
 	repo := repository.NewJobSchedulesRepository(client)
 	lastRun := time.Now()
 
