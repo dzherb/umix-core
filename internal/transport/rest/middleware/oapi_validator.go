@@ -75,6 +75,8 @@ func OAPIValidator(
 			)
 			if err != nil {
 				handleOAPIError(log, w, r, err)
+
+				return
 			}
 
 			next.ServeHTTP(w, r.WithContext(ctxWithSecurity))

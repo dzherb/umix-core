@@ -16,7 +16,34 @@ import (
 	"umix/internal/transport/rest/middleware"
 )
 
-func TestOAPIValidator_Responses(t *testing.T) {
+func TestOAPIValidator_ValidationPasses(t *testing.T) {
+	t.Parallel()
+
+	spec, err := api.GetSwagger()
+	require.NoError(t, err)
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(
+		http.MethodGet,
+		"/ping",
+		nil,
+	)
+
+	h := middleware.OAPIValidator(logger.Noop, spec)(
+		http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte("all ok"))
+			},
+		),
+	)
+
+	h.ServeHTTP(w, r)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "all ok")
+}
+
+func TestOAPIValidator_ValidationFails(t *testing.T) {
 	t.Parallel()
 
 	spec, err := api.GetSwagger()
@@ -48,12 +75,6 @@ func TestOAPIValidator_Responses(t *testing.T) {
 			expectedStatus:    http.StatusUnprocessableEntity,
 			expectedToContain: string(api.ValidationFailedErrorType),
 		},
-		{
-			path:              "/ping",
-			method:            http.MethodGet,
-			expectedStatus:    http.StatusOK,
-			expectedToContain: "all ok",
-		},
 	}
 
 	for _, c := range cases {
@@ -79,6 +100,7 @@ func TestOAPIValidator_Responses(t *testing.T) {
 
 			assert.Equal(t, c.expectedStatus, w.Code)
 			assert.Contains(t, w.Body.String(), c.expectedToContain)
+			assert.NotContains(t, w.Body.String(), "all ok")
 		})
 	}
 }
