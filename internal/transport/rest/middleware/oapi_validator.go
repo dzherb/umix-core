@@ -94,6 +94,12 @@ func registerExtraFormatValidators() {
 		),
 	)
 	openapi3.DefineStringFormatValidator(
+		"email",
+		openapi3.NewRegexpFormatValidator(
+			openapi3.FormatOfStringForEmail,
+		),
+	)
+	openapi3.DefineStringFormatValidator(
 		"uri",
 		openapi3.NewRegexpFormatValidator(URLRegexp),
 	)
