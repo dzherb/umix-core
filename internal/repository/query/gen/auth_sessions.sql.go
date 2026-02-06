@@ -7,6 +7,7 @@ package pgquery
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/google/uuid"
 	"time"
@@ -29,7 +30,7 @@ type CreateAuthSessionWithIDParams struct {
 	UserID           uuid.UUID
 	RefreshTokenHash string
 	UserAgent        string
-	IP               string
+	IP               netip.Addr
 }
 
 func (q *Queries) CreateAuthSessionWithID(ctx context.Context, arg CreateAuthSessionWithIDParams) (AuthSession, error) {
@@ -102,7 +103,7 @@ WHERE id = $1
 type RefreshAuthSessionParams struct {
 	ID               uuid.UUID
 	RefreshTokenHash string
-	IP               string
+	IP               netip.Addr
 }
 
 func (q *Queries) RefreshAuthSession(ctx context.Context, arg RefreshAuthSessionParams) error {

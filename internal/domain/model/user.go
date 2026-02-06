@@ -1,6 +1,7 @@
 package model
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,7 +19,7 @@ type Session struct {
 	UserID        uuid.UUID
 	LastRefreshAt time.Time
 	UserAgent     string
-	IP            string
+	IP            netip.Addr
 }
 
 type TokenPair struct {

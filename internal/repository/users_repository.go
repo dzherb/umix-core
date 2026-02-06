@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"umix/internal/domain/model"
 	"umix/internal/repository/query/gen"
@@ -43,6 +44,10 @@ func (r *UsersRepository) FindUserByID(
 
 	user, err := q.GetUser(ctx, id)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errors.Join(ErrUserNotFound, err)
+		}
+
 		return nil, err
 	}
 
@@ -51,10 +56,10 @@ func (r *UsersRepository) FindUserByID(
 
 func (r *UsersRepository) FindUserByCredentials(
 	ctx context.Context,
-	email, _ string,
+	_, password string,
 ) (*model.User, error) {
 	// todo temporary just for testing
-	id, err := uuid.Parse(email)
+	id, err := uuid.Parse(password)
 	if err != nil {
 		return nil, err
 	}

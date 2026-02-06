@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 
 	"umix/internal/domain/model"
@@ -34,12 +35,18 @@ type authService interface {
 type AuthHandler struct {
 	log            *slog.Logger
 	authService    authService
-	trustedProxies []net.IPNet
+	trustedProxies []netip.Prefix
 }
 
-func NewAuthHandler(authService authService) *AuthHandler {
+func NewAuthHandler(
+	log *slog.Logger,
+	authService authService,
+	trustedProxies []netip.Prefix,
+) *AuthHandler {
 	return &AuthHandler{
-		authService: authService,
+		log:            log,
+		authService:    authService,
+		trustedProxies: trustedProxies,
 	}
 }
 
@@ -118,7 +125,10 @@ func (h *AuthHandler) RefreshSession( //nolint:funlen
 			h.log.WarnContext(
 				r.Context(),
 				"client tried to refresh session with invalid token",
-				slog.String("client_ip", clientIP(r, h.trustedProxies)),
+				slog.String(
+					"client_ip",
+					clientIP(r, h.trustedProxies).String(),
+				),
 				slog.String("refresh_token", refreshToken),
 				logger.ErrorAttr(err),
 			)
@@ -202,11 +212,11 @@ func setRefreshTokenCookie(w http.ResponseWriter, token string) {
 	})
 }
 
-func clientIP(r *http.Request, trustedProxies []net.IPNet) string {
-	const fallback = "0.0.0.0"
+var fallbackIP = netip.MustParseAddr("0.0.0.0")
 
+func clientIP(r *http.Request, trustedProxies []netip.Prefix) netip.Addr {
 	if r == nil {
-		return fallback
+		return fallbackIP
 	}
 
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -214,9 +224,9 @@ func clientIP(r *http.Request, trustedProxies []net.IPNet) string {
 		host = r.RemoteAddr
 	}
 
-	remoteIP := net.ParseIP(host)
-	if remoteIP == nil {
-		return fallback
+	remoteIP, err := netip.ParseAddr(host)
+	if err != nil {
+		return fallbackIP
 	}
 
 	trusted := false
@@ -229,21 +239,21 @@ func clientIP(r *http.Request, trustedProxies []net.IPNet) string {
 	}
 
 	if !trusted {
-		return remoteIP.String()
+		return remoteIP
 	}
 
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		ip := strings.TrimSpace(strings.Split(xff, ",")[0])
-		if net.ParseIP(ip) != nil {
+		ipStr := strings.TrimSpace(strings.Split(xff, ",")[0])
+		if ip, err := netip.ParseAddr(ipStr); err == nil {
 			return ip
 		}
 	}
 
 	if xrip := r.Header.Get("X-Real-Ip"); xrip != "" {
-		if net.ParseIP(xrip) != nil {
-			return xrip
+		if ip, err := netip.ParseAddr(xrip); err == nil {
+			return ip
 		}
 	}
 
-	return remoteIP.String()
+	return remoteIP
 }

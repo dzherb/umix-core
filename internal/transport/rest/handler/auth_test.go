@@ -1,33 +1,24 @@
 package handler_test
 
 import (
-	"net"
 	"net/http"
+	"net/netip"
 	"testing"
 
 	"umix/internal/transport/rest/handler"
 )
 
-func mustCIDR(c string) net.IPNet {
-	_, n, err := net.ParseCIDR(c)
-	if err != nil {
-		panic(err)
-	}
-
-	return *n
-}
-
 func TestClientIP(t *testing.T) {
 	t.Parallel()
 
-	trusted := []net.IPNet{
-		mustCIDR("10.0.0.0/8"),
+	trusted := []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
 	}
 
 	tests := []struct {
 		name     string
 		req      *http.Request
-		expected string
+		expected netip.Addr
 	}{
 		{
 			name: "direct client, no proxy",
@@ -35,7 +26,7 @@ func TestClientIP(t *testing.T) {
 				RemoteAddr: "1.2.3.4:1234",
 				Header:     http.Header{},
 			},
-			expected: "1.2.3.4",
+			expected: netip.MustParseAddr("1.2.3.4"),
 		},
 		{
 			name: "trusted proxy with X-Forwarded-For",
@@ -45,7 +36,7 @@ func TestClientIP(t *testing.T) {
 					"X-Forwarded-For": []string{"8.8.8.8, 9.9.9.9"},
 				},
 			},
-			expected: "8.8.8.8",
+			expected: netip.MustParseAddr("8.8.8.8"),
 		},
 		{
 			name: "trusted proxy with X-Real-IP",
@@ -55,7 +46,7 @@ func TestClientIP(t *testing.T) {
 					"X-Real-Ip": []string{"7.7.7.7"},
 				},
 			},
-			expected: "7.7.7.7",
+			expected: netip.MustParseAddr("7.7.7.7"),
 		},
 		{
 			name: "trusted proxy with empty XFF uses X-Real-IP",
@@ -66,7 +57,7 @@ func TestClientIP(t *testing.T) {
 					"X-Real-Ip":       []string{"7.7.7.7"},
 				},
 			},
-			expected: "7.7.7.7",
+			expected: netip.MustParseAddr("7.7.7.7"),
 		},
 		{
 			name: "untrusted proxy ignores headers",
@@ -76,7 +67,7 @@ func TestClientIP(t *testing.T) {
 					"X-Forwarded-For": []string{"8.8.8.8"},
 				},
 			},
-			expected: "5.5.5.5",
+			expected: netip.MustParseAddr("5.5.5.5"),
 		},
 		{
 			name: "invalid forwarded ip falls back",
@@ -86,12 +77,12 @@ func TestClientIP(t *testing.T) {
 					"X-Forwarded-For": []string{"not-an-ip"},
 				},
 			},
-			expected: "10.1.2.3",
+			expected: netip.MustParseAddr("10.1.2.3"),
 		},
 		{
 			name:     "nil request",
 			req:      nil,
-			expected: "0.0.0.0",
+			expected: handler.FallbackIP,
 		},
 	}
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -62,7 +63,7 @@ type CreateSessionParams struct {
 	Email     string
 	Password  string
 	UserAgent string
-	IP        string
+	IP        netip.Addr
 }
 
 func (a *Auth) CreateSession(
@@ -110,7 +111,7 @@ func (a *Auth) CreateSession(
 type RefreshSessionParams struct {
 	RefreshToken string
 	UserAgent    string
-	IP           string
+	IP           netip.Addr
 }
 
 func (a *Auth) RefreshSession( //nolint:funlen
@@ -251,8 +252,8 @@ func (a *Auth) logUserAgentAnomalies(
 		a.log.InfoContext(
 			ctx,
 			"session IP changed",
-			slog.String("ip_new", params.IP),
-			slog.String("ip_last", session.IP),
+			slog.String("ip_new", params.IP.String()),
+			slog.String("ip_last", session.IP.String()),
 			slog.String("user_id", session.UserID.String()),
 			slog.String("session_id", session.ID.String()),
 		)

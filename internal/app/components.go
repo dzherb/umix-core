@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -225,7 +226,11 @@ func (c *ServerComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 		c.log,
 		handler.NewAPIHandler(
 			handler.NewPingHandler(instance),
-			handler.NewAuthHandler(authService),
+			handler.NewAuthHandler(
+				c.log,
+				authService,
+				[]netip.Prefix{},
+			),
 			handler.NewMediaHandler(c.log, driveService),
 		),
 		authService,

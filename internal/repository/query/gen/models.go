@@ -5,6 +5,7 @@
 package pgquery
 
 import (
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,11 +17,11 @@ type AuthSession struct {
 	UpdatedAt        time.Time
 	UserID           uuid.UUID
 	RefreshTokenHash string
-	RevokedAt        time.Time
+	RevokedAt        *time.Time
 	LastRefreshAt    time.Time
 	UserAgent        string
-	IPInitial        string
-	IPLast           string
+	IPInitial        netip.Addr
+	IPLast           netip.Addr
 }
 
 type MediaFile struct {

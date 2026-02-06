@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"net/netip"
 	"testing"
 
 	"github.com/google/uuid"
@@ -62,7 +63,7 @@ func TestAuth_CreateSession_OK(t *testing.T) {
 			Email:     "a@b.c",
 			Password:  "pass",
 			UserAgent: "ua",
-			IP:        "1.1.1.1",
+			IP:        netip.MustParseAddr("1.1.1.1"),
 		},
 	)
 
@@ -91,7 +92,7 @@ func TestAuth_RefreshSession_OK(t *testing.T) {
 	session := &model.Session{
 		ID:        sessionID,
 		UserID:    userID,
-		IP:        "1.1.1.1",
+		IP:        netip.MustParseAddr("1.1.1.1"),
 		UserAgent: "ua",
 	}
 
@@ -141,7 +142,7 @@ func TestAuth_RefreshSession_OK(t *testing.T) {
 		auth.RefreshSessionParams{
 			RefreshToken: refreshToken,
 			UserAgent:    "ua",
-			IP:           "1.1.1.1",
+			IP:           netip.MustParseAddr("1.1.1.1"),
 		},
 	)
 
