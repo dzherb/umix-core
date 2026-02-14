@@ -91,6 +91,7 @@ paths:
         - authentication
       operationId: create_session
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -109,6 +110,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateSessionErrorResponse"
         <<: [
+          *validation-error-response,
           *timeout-error-response,
           *server-error-response,
         ]
@@ -172,6 +174,7 @@ paths:
         - media
       operationId: init_media_upload
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -183,13 +186,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InitMediaUploadResponse"
+          links:
+            finalize_media_upload:
+              operationId: finalize_media_upload
+              parameters:
+                upload_id: $response.body#/upload_id
+
         <<: [
           *authentication-error-response,
           *validation-error-response,
           *timeout-error-response,
           *server-error-response,
         ]
-  "/media/uploads/{upload_id}":
+  "/media/uploads/{upload_id}/finalize":
     post:
       summary: Finalize a media file upload
       tags:
@@ -208,9 +217,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FinalizeMediaUploadResponse"
+        "409":
+          description: upload error (file either not uploaded or invalid)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaUploadFinalizeErrorResponse"
         <<: [
           *authentication-error-response,
-          *bad-request-error-response,
           *not-found-error-response,
           *validation-error-response,
           *timeout-error-response,
@@ -223,6 +237,7 @@ paths:
         - release page
       operationId: create_release_page
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -234,21 +249,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReleasePageResponse"
+          links:
+            get_release_page:
+              operationId: get_release_page
+              parameters:
+                release_id: $response.body#/id
+            update_release_page:
+              operationId: update_release_page
+              parameters:
+                release_id: $response.body#/id
         <<: [
-          *authentication-error-response,
           *bad-request-error-response,
+          *authentication-error-response,
           *validation-error-response,
           *timeout-error-response,
           *server-error-response,
         ]
-  "/pages/releases/{id}":
+  "/pages/releases/{release_id}":
     get:
       summary: Get a release page
       tags:
         - release page
       operationId: get_release_page
       parameters:
-        - name: id
+        - name: release_id
           in: path
           required: true
           schema:
@@ -264,6 +288,7 @@ paths:
           *authentication-error-response,
           *not-found-error-response,
           *timeout-error-response,
+          *validation-error-response,
           *server-error-response,
         ]
     patch:
@@ -273,12 +298,13 @@ paths:
       description: update release page
       operationId: update_release_page
       parameters:
-        - name: id
+        - name: release_id
           in: path
           required: true
           schema:
             $ref: '#/components/schemas/UUID'
       requestBody:
+        required: true
         content:
           application/json:
             schema:
@@ -560,6 +586,7 @@ components:
               properties:
                 type:
                   enum: [ ENTITY_NOT_FOUND ]
+                  example: ENTITY_NOT_FOUND
 
     ValidationErrorResponse:
       allOf:
@@ -570,6 +597,7 @@ components:
               properties:
                 type:
                   enum: [ VALIDATION_FAILED ]
+                  example: VALIDATION_FAILED
 
     TimeoutErrorResponse:
       allOf:
@@ -580,3 +608,15 @@ components:
               properties:
                 type:
                   enum: [ RESPONSE_TIMEOUT ]
+                  example: RESPONSE_TIMEOUT
+
+    MediaUploadFinalizeErrorResponse:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          properties:
+            error:
+              properties:
+                type:
+                  enum: [ FILE_NOT_UPLOADED, FILE_UPLOAD_CONTRACT_BROKEN ]
+                  example: FILE_NOT_UPLOADED

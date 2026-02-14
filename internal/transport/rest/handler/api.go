@@ -17,10 +17,12 @@ func NewAPIHandler(
 	ping *PingHandler,
 	auth *AuthHandler,
 	media *MediaHandler,
+	releasePages *ReleasePagesHandler,
 ) *APIHandler {
 	return &APIHandler{
-		PingHandler:  ping,
-		AuthHandler:  auth,
-		MediaHandler: media,
+		PingHandler:         ping,
+		AuthHandler:         auth,
+		MediaHandler:        media,
+		ReleasePagesHandler: releasePages,
 	}
 }

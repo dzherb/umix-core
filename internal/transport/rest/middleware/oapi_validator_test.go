@@ -3,6 +3,7 @@ package middleware_test
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -343,6 +344,13 @@ var releasePagesTestCases = []requestValidationTestCase{
 		valid: true,
 	},
 	{
+		name:   "no body",
+		path:   "/pages/releases",
+		method: http.MethodPost,
+		body:   nil,
+		valid:  false,
+	},
+	{
 		name:   "no links",
 		path:   "/pages/releases",
 		method: http.MethodPost,
@@ -550,11 +558,17 @@ func TestAPIRequestsValidation(t *testing.T) {
 			bodyJSON, err := json.Marshal(c.body)
 			require.NoError(t, err)
 
+			var bodyReader io.Reader
+
+			if c.body != nil {
+				bodyReader = bytes.NewReader(bodyJSON)
+			}
+
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest(
 				c.method,
 				c.path,
-				bytes.NewReader(bodyJSON),
+				bodyReader,
 			)
 
 			r.Header.Set("Content-Type", "application/json")

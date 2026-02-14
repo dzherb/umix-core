@@ -232,6 +232,7 @@ func (c *ServerComponent) Start(ctx context.Context, cfg *koanf.Koanf) error {
 				[]netip.Prefix{},
 			),
 			handler.NewMediaHandler(c.log, driveService),
+			handler.NewReleasePagesHandler(),
 		),
 		authService,
 		apiConfig(cfg),

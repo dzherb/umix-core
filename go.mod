@@ -24,7 +24,6 @@ require (
 	github.com/valkey-io/valkey-go v1.0.70
 	github.com/valkey-io/valkey-go/mock v1.0.70
 	go.uber.org/mock v0.6.0
-	openapi.tanna.dev/go/validator v0.4.1
 )
 
 require (

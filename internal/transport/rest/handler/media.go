@@ -100,7 +100,7 @@ func (h *MediaHandler) FinalizeMediaUpload(
 
 		if errors.Is(err, drive.ErrFileNotUploaded) {
 			return nil, api.NewErrorResponse(
-				http.StatusBadRequest,
+				http.StatusConflict,
 				api.FileNotUploadedErrorType,
 				"File must be uploaded before calling finalize",
 			)
@@ -116,7 +116,7 @@ func (h *MediaHandler) FinalizeMediaUpload(
 			)
 
 			return nil, api.NewErrorResponse(
-				http.StatusBadRequest,
+				http.StatusConflict,
 				api.FileUploadContractBrokenErrorType,
 				"File's real mime type is different from the provided in the init step",
 			)

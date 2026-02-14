@@ -107,6 +107,9 @@ type MediaMimeType = string
 // MediaSizeBytes defines model for MediaSizeBytes.
 type MediaSizeBytes = int64
 
+// MediaUploadFinalizeErrorResponse defines model for MediaUploadFinalizeErrorResponse.
+type MediaUploadFinalizeErrorResponse = ErrorResponse
+
 // PingResponse defines model for PingResponse.
 type PingResponse struct {
 	// Instance Name of the server instance
@@ -255,7 +258,7 @@ func (r ReleasePageResponse) VisitCreateReleasePageResponse(w http.ResponseWrite
 }
 
 type GetReleasePageRequestObject struct {
-	ID UUID `json:"id"`
+	ReleaseID UUID `json:"release_id"`
 }
 
 type GetReleasePageResponseObject interface {
@@ -270,8 +273,8 @@ func (r ReleasePageResponse) VisitGetReleasePageResponse(w http.ResponseWriter) 
 }
 
 type UpdateReleasePageRequestObject struct {
-	ID   UUID `json:"id"`
-	Body *UpdateReleasePageJSONRequestBody
+	ReleaseID UUID `json:"release_id"`
+	Body      *UpdateReleasePageJSONRequestBody
 }
 
 type UpdateReleasePageResponseObject interface {
@@ -314,16 +317,16 @@ type HandlerInterface interface {
 	// (POST /media/uploads)
 	InitMediaUpload(w http.ResponseWriter, r *http.Request, request InitMediaUploadRequestObject) (InitMediaUploadResponseObject, error)
 	// Finalize a media file upload
-	// (POST /media/uploads/{upload_id})
+	// (POST /media/uploads/{upload_id}/finalize)
 	FinalizeMediaUpload(w http.ResponseWriter, r *http.Request, request FinalizeMediaUploadRequestObject) (FinalizeMediaUploadResponseObject, error)
 	// Create a release page
 	// (POST /pages/releases)
 	CreateReleasePage(w http.ResponseWriter, r *http.Request, request CreateReleasePageRequestObject) (CreateReleasePageResponseObject, error)
 	// Get a release page
-	// (GET /pages/releases/{id})
+	// (GET /pages/releases/{release_id})
 	GetReleasePage(w http.ResponseWriter, r *http.Request, request GetReleasePageRequestObject) (GetReleasePageResponseObject, error)
 	// Update a release page
-	// (PATCH /pages/releases/{id})
+	// (PATCH /pages/releases/{release_id})
 	UpdateReleasePage(w http.ResponseWriter, r *http.Request, request UpdateReleasePageRequestObject) (UpdateReleasePageResponseObject, error)
 	// Ping the API server
 	// (GET /ping)
@@ -502,18 +505,18 @@ func (hiw *HandlerInterfaceWrapper) GetReleasePage(w http.ResponseWriter, r *htt
 
 	var err error
 
-	// ------------- Path parameter "id" -------------
-	var id UUID
+	// ------------- Path parameter "release_id" -------------
+	var releaseID UUID
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "release_id", r.PathValue("release_id"), &releaseID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
 	if err != nil {
-		hiw.options.RequestErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		hiw.options.RequestErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "release_id", Err: err})
 		return
 	}
 
 	var request GetReleasePageRequestObject
 
-	request.ID = id
+	request.ReleaseID = releaseID
 
 	response, err := hiw.handler.GetReleasePage(w, r, request)
 
@@ -534,18 +537,18 @@ func (hiw *HandlerInterfaceWrapper) UpdateReleasePage(w http.ResponseWriter, r *
 
 	var err error
 
-	// ------------- Path parameter "id" -------------
-	var id UUID
+	// ------------- Path parameter "release_id" -------------
+	var releaseID UUID
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "release_id", r.PathValue("release_id"), &releaseID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
 	if err != nil {
-		hiw.options.RequestErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		hiw.options.RequestErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "release_id", Err: err})
 		return
 	}
 
 	var request UpdateReleasePageRequestObject
 
-	request.ID = id
+	request.ReleaseID = releaseID
 
 	var body UpdateReleasePageJSONRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -679,10 +682,10 @@ const (
 	RefreshSessionPath      = "/auth/sessions/refresh"
 	RevokeSessionPath       = "/auth/sessions/{session_id}/revoke"
 	InitMediaUploadPath     = "/media/uploads"
-	FinalizeMediaUploadPath = "/media/uploads/{upload_id}"
+	FinalizeMediaUploadPath = "/media/uploads/{upload_id}/finalize"
 	CreateReleasePagePath   = "/pages/releases"
-	GetReleasePagePath      = "/pages/releases/{id}"
-	UpdateReleasePagePath   = "/pages/releases/{id}"
+	GetReleasePagePath      = "/pages/releases/{release_id}"
+	UpdateReleasePagePath   = "/pages/releases/{release_id}"
 	PingPath                = "/ping"
 )
 
@@ -715,47 +718,50 @@ func HandlerWithOptions(hi HandlerInterface, options Options) http.Handler {
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
-	"mrCRxEY/AAA=",
+	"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",
+	"/8/G6IbtQwAA",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

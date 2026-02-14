@@ -140,7 +140,7 @@ func TestAuthenticator_NoAuthHeader(t *testing.T) {
 		)),
 	)
 
-	assert.Equal(t, http.StatusUnprocessableEntity, w.Code)
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
 }
 
 func TestAuthenticator_TokenExpired(t *testing.T) { //nolint:dupl

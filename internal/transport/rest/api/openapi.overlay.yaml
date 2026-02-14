@@ -69,3 +69,7 @@ actions:
         allOf:
           - type: object
             x-go-type: ErrorResponse
+      MediaUploadFinalizeErrorResponse:
+        allOf:
+          - type: object
+            x-go-type: ErrorResponse

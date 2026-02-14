@@ -7,11 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/gorillamux"
+	"github.com/google/uuid"
 
 	"umix/internal/logger"
 	"umix/internal/transport/rest/api"
@@ -86,23 +88,25 @@ func OAPIValidator(
 
 const URLRegexp = `^https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&\/=]*)$` //nolint:lll
 
+var once sync.Once
+
 func registerExtraFormatValidators() {
-	openapi3.DefineStringFormatValidator(
-		"uuid",
-		openapi3.NewRegexpFormatValidator(
-			openapi3.FormatOfStringForUUIDOfRFC4122,
-		),
-	)
-	openapi3.DefineStringFormatValidator(
-		"email",
-		openapi3.NewRegexpFormatValidator(
-			openapi3.FormatOfStringForEmail,
-		),
-	)
-	openapi3.DefineStringFormatValidator(
-		"uri",
-		openapi3.NewRegexpFormatValidator(URLRegexp),
-	)
+	once.Do(func() {
+		openapi3.DefineStringFormatValidator(
+			"uuid",
+			openapi3.NewCallbackValidator(uuid.Validate),
+		)
+		openapi3.DefineStringFormatValidator(
+			"email",
+			openapi3.NewRegexpFormatValidator(
+				openapi3.FormatOfStringForEmail,
+			),
+		)
+		openapi3.DefineStringFormatValidator(
+			"uri",
+			openapi3.NewRegexpFormatValidator(URLRegexp),
+		)
+	})
 }
 
 func handleOAPIError(

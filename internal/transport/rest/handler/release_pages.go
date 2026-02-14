@@ -9,6 +9,10 @@ import (
 type ReleasePagesHandler struct {
 }
 
+func NewReleasePagesHandler() *ReleasePagesHandler {
+	return &ReleasePagesHandler{}
+}
+
 func (s ReleasePagesHandler) CreateReleasePage(
 	w http.ResponseWriter,
 	r *http.Request,

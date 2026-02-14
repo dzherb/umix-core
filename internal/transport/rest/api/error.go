@@ -78,7 +78,7 @@ func (h *ErrorHandler) HandleRequestError(
 	r *http.Request,
 	err error,
 ) {
-	h.log.WarnContext(
+	h.log.ErrorContext(
 		r.Context(),
 		"error handling request data",
 		logger.ErrorAttr(err),

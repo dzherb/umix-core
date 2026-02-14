@@ -108,7 +108,7 @@ func (suite *APITestSuite) TestMedia_FinalizeMediaUpload_OK() {
 
 	w, r := suite.PreparedRecorderAndRequest(
 		http.MethodPost,
-		fmt.Sprintf("/media/uploads/%s", uploadID),
+		fmt.Sprintf("/media/uploads/%s/finalize", uploadID),
 		nil,
 	)
 
@@ -159,12 +159,12 @@ func (suite *APITestSuite) TestMedia_FinalizeMediaUpload_Errors() {
 		},
 		{
 			drive.ErrFileNotUploaded,
-			http.StatusBadRequest,
+			http.StatusConflict,
 			api.FileNotUploadedErrorType,
 		},
 		{
 			drive.ErrUploadContractBroken,
-			http.StatusBadRequest,
+			http.StatusConflict,
 			api.FileUploadContractBrokenErrorType,
 		},
 		{
@@ -180,7 +180,7 @@ func (suite *APITestSuite) TestMedia_FinalizeMediaUpload_Errors() {
 
 			w, r := suite.PreparedRecorderAndRequest(
 				http.MethodPost,
-				fmt.Sprintf("/media/uploads/%s", uploadID),
+				fmt.Sprintf("/media/uploads/%s/finalize", uploadID),
 				nil,
 			)
 

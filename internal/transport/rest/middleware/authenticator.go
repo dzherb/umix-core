@@ -44,8 +44,8 @@ func Authenticator( //nolint:funlen
 				api.WriteErrorResponse(
 					log, w, r,
 					api.NewErrorResponse(
-						http.StatusUnprocessableEntity,
-						api.ValidationFailedErrorType,
+						http.StatusUnauthorized,
+						api.AccessTokenNotValidErrorType,
 						"Authorization header not provided",
 					),
 				)

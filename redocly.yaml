@@ -58,3 +58,13 @@ rules:
     assertions:
       pattern: /[0-9]\.[0-9]\.[0-9]/
     message: API version must be in SemVer format
+
+  rule/require-required:
+    subject:
+      type: RequestBody
+      property: required
+    assertions:
+      defined: true
+      const: true
+    # motivation: OAPIValidator middleware otherwise skips validation on empty body
+    message: "Request body should have \"required: true\""
