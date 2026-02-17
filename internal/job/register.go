@@ -26,7 +26,7 @@ func RegisterHandler[T Job](
 ) error {
 	jobKey := (*new(T)).Key()
 
-	backendHandler := func(ctx context.Context, msg Message) {
+	rawHandler := func(ctx context.Context, msg Message) {
 		var payload T
 
 		if err := json.Unmarshal(msg.Payload, &payload); err != nil {
@@ -57,11 +57,9 @@ func RegisterHandler[T Job](
 	return backend.RegisterHandler(
 		ctx,
 		jobKey,
-		// Middlewares probably should be pluggable,
-		// but for now this is fine.
 		TraceIDCtxMiddleware()(
 			PanicRecoverMiddleware(log)(
-				backendHandler,
+				rawHandler,
 			),
 		),
 	)

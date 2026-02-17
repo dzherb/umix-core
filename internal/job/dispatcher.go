@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -15,6 +16,7 @@ import (
 type Dispatcher struct {
 	log     *slog.Logger
 	backend Backend
+	timeout time.Duration
 }
 
 func NewDispatcher(
@@ -24,12 +26,15 @@ func NewDispatcher(
 	return &Dispatcher{
 		log:     log,
 		backend: backend,
+		timeout: dispatchHardTimeout,
 	}
 }
 
 type DispatchOptions struct {
 	Priority int
 }
+
+const dispatchHardTimeout = time.Second * 5
 
 func (m *Dispatcher) Dispatch(
 	ctx context.Context,
@@ -53,8 +58,12 @@ func (m *Dispatcher) Dispatch(
 		)
 	}
 
+	timeoutCtx, cancel := context.WithTimeout(ctx, m.timeout)
+
+	defer cancel()
+
 	return m.backend.Dispatch(
-		ctx,
+		timeoutCtx,
 		Message{
 			Key:      job.Key(),
 			Payload:  payload,

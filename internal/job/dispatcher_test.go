@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +15,7 @@ import (
 type mockBackend struct {
 	handlers map[job.Key]func(context.Context, job.Message)
 	enqueued []job.Message
+	timeout  time.Duration
 }
 
 func newMockBackend() *mockBackend {
@@ -34,10 +36,19 @@ func (f *mockBackend) RegisterHandler(
 }
 
 func (f *mockBackend) Dispatch(
-	_ context.Context,
+	ctx context.Context,
 	msg job.Message,
 ) error {
+	if f.timeout > 0 {
+		select {
+		case <-time.After(f.timeout):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
 	f.enqueued = append(f.enqueued, msg)
+
 	return nil
 }
 
@@ -66,8 +77,7 @@ func TestDispatcher_Dispatch(t *testing.T) {
 	j := testJob{Value: "world"}
 
 	err := dispatcher.Dispatch(
-		ctx,
-		j,
+		ctx, j,
 		job.DispatchOptions{
 			Priority: 5,
 		},
@@ -98,8 +108,7 @@ func TestDispatcher_DispatchWithNoTraceIDCtx(t *testing.T) {
 	j := testJob{Value: "world"}
 
 	err := dispatcher.Dispatch(
-		context.Background(),
-		j,
+		context.Background(), j,
 		job.DispatchOptions{
 			Priority: 5,
 		},
@@ -136,13 +145,39 @@ func TestDispatcher_DispatchMarshalError(t *testing.T) {
 	j := &unserializableJob{Value: make(chan struct{})}
 
 	err := dispatcher.Dispatch(
-		ctx,
-		j,
+		ctx, j,
 		job.DispatchOptions{
 			Priority: 5,
 		},
 	)
 
 	require.ErrorContains(t, err, "marshal")
+	require.Len(t, backend.enqueued, 0)
+}
+
+func TestDispatcher_DispatchTimeout(t *testing.T) {
+	t.Parallel()
+
+	backend := newMockBackend()
+	backend.timeout = 100 * time.Millisecond
+	dispatcher := job.NewDispatcher(logger.Noop, backend)
+
+	job.SetTimeout(dispatcher, time.Millisecond*10)
+
+	ctx := logger.ContextWithTraceID(
+		context.Background(),
+		logger.NewTraceID(),
+	)
+
+	j := testJob{Value: "world"}
+
+	err := dispatcher.Dispatch(
+		ctx, j,
+		job.DispatchOptions{
+			Priority: 5,
+		},
+	)
+
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.Len(t, backend.enqueued, 0)
 }
